@@ -1,9 +1,11 @@
 # Lemma Machines
 
-Write a sequential state machine in Fennel, run it as ordinary compiled code and check a finite model of its decisions in Quint.
-The same checked intermediate representation (IR) drives the reference interpreter, [native exploration](docs/exploration.md) and [TLA+ generation for TLC](docs/tlc.md).
+Lemma Machines explores how Lisp programmers can write executable policies in their own dialect and formally verify properties of those policies from the same source.
 
-This is an experimental library.
+Write a sequential state machine with `defmachine` in [Fennel](spec/machines/tutorial/machine.fnl) or [Hy](portable/README.md).
+The macros accept a restricted set of expressions so the library can derive executable code and verification models from a shared intermediate representation (IR).
+The IR also drives the reference interpreter, [native exploration](docs/exploration.md) and [TLA+ generation for TLC](docs/tlc.md).
+
 The Fennel compiler produces Lua and the generated step has no solver dependency.
 The interpreter, fixtures and model checker are development tools.
 
@@ -18,8 +20,9 @@ The compiled Lua answers what happens to this state and input.
 The model checker answers whether any reachable state within a finite domain breaks an invariant or enables two actions at once.
 The reference interpreter and handwritten fixtures check that the compiled code means what the source says.
 
-The project studies how far that idea goes and what each piece of evidence actually establishes.
-The [theory note](docs/machine-theory.md) states the semantics and sketches further interpretations, such as TLA+ and Alloy.
+A proof about a finite model covers the stated domain.
+[Our central research question](https://github.com/acmiyaguchi/lemma-machines/issues/29) is when that proof also applies to the code that runs in the host application.
+The [theory note](docs/machine-theory.md) explains what each check establishes.
 
 ## Try it
 
