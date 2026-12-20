@@ -12,7 +12,7 @@ Run commands from the repository root.
 
 | Command | What it runs | Cost |
 | --- | --- | --- |
-| `nix develop -c make check` | Busted tests (`tests/`, `spec/machines/**/*_test.fnl`) and the fixture corpus with its negative controls and differential replay | Fast, no solver |
+| `nix develop -c make check` | Busted tests (`tests/`, `spec/machines/**/*_test.fnl`), the fixture corpus with its negative controls and differential replay, and the external consumer test (`make check-package`) | Fast, no solver |
 | `nix develop -c make models` | Generates temporary Quint models, simulates them, runs Apalache proofs and checks source mutants | Slow, needs JVMs |
 | `nix develop -c make check-machines` | Both of the above | Slow |
 | `nix develop -c make demo` | The capped-counter demo | Fast |
@@ -35,6 +35,7 @@ Generated models are temporary and never checked in.
 | `spec/machines/{tutorial,turn}/` | Example machines with `domain.fnl` check bounds and `mutants.tsv` source mutations. |
 | `scripts/machines/` | Fixture runner, model generator and the `make models` driver. |
 | `scripts/spec/` | Quint simulation and Apalache proof runners. |
+| `scripts/package/` | External consumer test for the `make install` layout. |
 | `tests/` | Unit tests for the elaborator. |
 
 ## Rules

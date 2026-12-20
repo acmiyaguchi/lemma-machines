@@ -1,7 +1,14 @@
 TESTS ?= tests spec/machines
 
-.PHONY: check test check-machine-fixtures check-machines models demo
-check: test check-machine-fixtures
+# Source installation layout: the macro module and its compile-time
+# dependencies, as .fnl sources under the LuaRocks-style Lua module tree.
+PREFIX ?= /usr/local
+LUA_VERSION ?= 5.4
+LUA_SHARE = $(DESTDIR)$(PREFIX)/share/lua/$(LUA_VERSION)
+INSTALL_FNL = macros ir fennel
+
+.PHONY: check test check-machine-fixtures check-package check-machines models demo install uninstall
+check: test check-machine-fixtures check-package
 
 test:
 	busted --loaders=lua,fennel --helper=scripts/busted-helper.lua --pattern=_test $(TESTS)
@@ -16,3 +23,15 @@ check-machines: check models
 
 demo:
 	fennel scripts/demo.fnl
+
+check-package:
+	sh scripts/package/consumer-test.sh
+
+install:
+	mkdir -p $(LUA_SHARE)/lemma-machines
+	for f in $(INSTALL_FNL); do \
+	  cp src/lemma-machines/$$f.fnl $(LUA_SHARE)/lemma-machines/$$f.fnl; done
+
+uninstall:
+	for f in $(INSTALL_FNL); do rm -f $(LUA_SHARE)/lemma-machines/$$f.fnl; done
+	-rmdir $(LUA_SHARE)/lemma-machines

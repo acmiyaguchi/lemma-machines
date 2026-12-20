@@ -370,6 +370,57 @@ Generated models are temporary and never checked in.
 A generated model and the compiled step come from the same source, so they share any mistake in it.
 Keep an independent expectation, such as handwritten tests of the behavior you intend, as the [pilot findings](https://github.com/acmiyaguchi/fen/blob/f178cbff62e47bb05a7081be3b78a2abf03700eb/docs/executable-machines.md#findings) explain.
 
+## Using the library outside this repository
+
+`make install` copies the macro module and its compile-time dependencies as Fennel sources into a LuaRocks-style module tree.
+Nothing is published; the layout is for a private checkout, a vendored copy or a Nix derivation.
+
+```sh
+make install PREFIX=$HOME/.local          # DESTDIR and LUA_VERSION (default 5.4) are honored
+make uninstall PREFIX=$HOME/.local
+```
+
+| Installed file | Role |
+| --- | --- |
+| `$PREFIX/share/lua/5.4/lemma-machines/macros.fnl` | `defmachine` and `machine-ir` |
+| `$PREFIX/share/lua/5.4/lemma-machines/ir.fnl` | the elaborator, required by the macros at compile time |
+| `$PREFIX/share/lua/5.4/lemma-machines/fennel.fnl` | the emitter, required by the macros at compile time |
+
+`share/lua/<version>` is where LuaRocks puts Lua modules, so one search-path entry covers the library and any other installed Fennel sources.
+The Quint adapter, the reference interpreter and the scripts are development tools and are not installed.
+
+Point the Fennel macro path at the tree and compile ahead of time:
+
+```sh
+fennel --add-macro-path "$PREFIX/share/lua/5.4/?.fnl" --compile counter.fnl > counter.lua
+```
+
+The macros' own `require` calls run in the compiler and resolve through the macro path, so the Fennel module path needs no entry.
+The generated Lua contains the expanded `initial`, `enabled` and `step` functions and requires nothing, so it runs under plain Lua 5.4 without Fennel, the library or any solver.
+
+### Invalidation
+
+Generated Lua is a snapshot of the macro expansion.
+It does not record which library version produced it, and changing `macros.fnl`, `ir.fnl` or `fennel.fnl` does not change existing output.
+Rebuilding is the consumer's responsibility: make every installed library source a prerequisite of each generated file, as in this Makefile rule.
+
+```make
+LM_LIB ?= /usr/local/share/lua/5.4
+LM_SRC := $(wildcard $(LM_LIB)/lemma-machines/*.fnl)
+
+counter.lua: counter.fnl $(LM_SRC)
+	fennel --add-macro-path '$(LM_LIB)/?.fnl' --compile counter.fnl > $@.tmp
+	mv $@.tmp $@
+```
+
+`defn` helpers live in the machine source, so the machine file prerequisite already covers them.
+Fennel's runtime loader (`fennel.install` with `require`) recompiles on each load and has no stale output, but then the program needs Fennel and the library at run time.
+
+[`consumer-test.sh`](../scripts/package/consumer-test.sh), run by `make check-package` and `make check`, exercises this layout.
+It installs into a temporary prefix, compiles a counter from a temporary directory outside the checkout and fails if the compile succeeds without the installed macro path.
+It runs the output under `lua` with only that directory on `package.path`, checks the capped result, the unchanged initial state and the run-time errors, and checks that `fennel` and the library cannot be loaded.
+It then edits the installed emitter, shows that the existing Lua still carries the old behavior, that `make -q` reports it out of date, and that the rebuild picks up the edit.
+
 ## Fixtures
 
 The fixture corpus in [`spec/machines/fixtures/`](../spec/machines/fixtures/) encodes this page as handwritten cases.

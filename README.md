@@ -48,11 +48,19 @@ The last tick at the limit is disabled.
 The compiled step raises if no action accepts the input and takes the first match if several guards hold.
 The generated determinism check flags overlapping guards.
 
+## Use it from another project
+
+`make install PREFIX=<dir>` copies the macros and their compile-time dependencies to `<dir>/share/lua/5.4/lemma-machines/`.
+Compile a machine with `fennel --add-macro-path "<dir>/share/lua/5.4/?.fnl" --compile machine.fnl > machine.lua`; the output runs under plain Lua 5.4.
+Generated Lua does not track library changes, so make the installed sources prerequisites of each generated file.
+The [language reference](docs/machine-language.md#using-the-library-outside-this-repository) describes the layout and the rebuild rule.
+Packaging is private: there is no published rock.
+
 ## Check the evidence
 
 | Command | Scope |
 | --- | --- |
-| `nix develop -c make check` | Busted tests, handwritten expectations, compiled versus interpreted behavior and negative controls |
+| `nix develop -c make check` | Busted tests, handwritten expectations, compiled versus interpreted behavior, negative controls and the external consumer test |
 | `nix develop -c make models` | Generate temporary Quint models, simulate, run Apalache checks and exercise source mutations |
 | `nix develop -c make check-machines` | Both suites |
 
@@ -91,7 +99,6 @@ The open [issues](https://github.com/acmiyaguchi/lemma-machines/issues) form a r
 3. Specify a portable IR and trace format ([#3](https://github.com/acmiyaguchi/lemma-machines/issues/3)).
 4. Build on it: native exploration with shortest witnesses ([#5](https://github.com/acmiyaguchi/lemma-machines/issues/5)) and a Hy frontend experiment ([#6](https://github.com/acmiyaguchi/lemma-machines/issues/6)).
 
-Packaging the macro library for an external consumer ([#7](https://github.com/acmiyaguchi/lemma-machines/issues/7)) is independent.
 
 ## Origin and scope
 
