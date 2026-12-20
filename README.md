@@ -7,6 +7,20 @@ This is an experimental library.
 The Fennel compiler produces Lua and the generated step has no solver dependency.
 The interpreter, fixtures and model checker are development tools.
 
+## Why
+
+Policy code such as an agent's turn loop is a small state machine buried in host code.
+Testing the code shows what it did on the cases someone thought of.
+A separate model shows what a design allows, but nothing ties the model to the code that ships.
+
+Lemma Machines lets you describe the rule once and ask it different questions.
+The compiled Lua answers what happens to this state and input.
+The model checker answers whether any reachable state within a finite domain breaks an invariant or enables two actions at once.
+The reference interpreter and handwritten fixtures check that the compiled code means what the source says.
+
+The project studies how far that idea goes and what each piece of evidence actually establishes.
+The [theory note](docs/machine-theory.md) states the semantics and sketches further interpretations, such as TLA+ and Alloy.
+
 ## Try it
 
 From the repository root with Nix flakes enabled, run the [capped counter](spec/machines/tutorial/machine.fnl).
@@ -46,6 +60,38 @@ Read the [language reference](docs/machine-language.md) to write a machine and t
 A proof about a generated model depends on the stated domain and does not verify the compiler.
 Both execution paths can agree on an incorrect policy.
 The [steering fixtures](spec/machines/fixtures/cases/steering.fnl) demonstrate why independent expectations matter.
+
+## How it fits together
+
+```text
+machine.fnl ──defmachine──▶ ir.fnl (elaborate and check) ──▶ normalized IR
+                                                             │
+        ┌────────────────────────────────────────────────────┼─────────────────────────┐
+        ▼                                                    ▼                         ▼
+  fennel.fnl → Lua 5.4                          interpreter.fnl (spec only)    quint.fnl + domain.fnl
+  initial / enabled / step                      differential replay            simulation, Apalache proofs
+```
+
+| Path | Contents |
+| --- | --- |
+| [`src/lemma-machines/`](src/lemma-machines) | The library: elaborator, Fennel emitter, macros and Quint adapter |
+| [`spec/machines/`](spec/machines) | Reference interpreter, differential replay, fixture corpus and the tutorial and turn machines |
+| [`scripts/`](scripts) | Fixture runner, model generation and solver drivers |
+| [`tests/`](tests) | Elaborator unit tests |
+| [`docs/`](docs) | Language reference and theory note |
+
+Contributors and coding agents should read [AGENTS.md](AGENTS.md).
+
+## Direction
+
+The open [issues](https://github.com/acmiyaguchi/lemma-machines/issues) form a rough sequence.
+
+1. Make the current evidence trustworthy: fix the Quint shapes ([#1](https://github.com/acmiyaguchi/lemma-machines/issues/1)), compare enabled actions and failure classes during replay ([#2](https://github.com/acmiyaguchi/lemma-machines/issues/2)) and test an independent property against the steering defect ([#4](https://github.com/acmiyaguchi/lemma-machines/issues/4)).
+2. Decide the model checker: prototype a TLA+ backend checked exhaustively with TLC ([#8](https://github.com/acmiyaguchi/lemma-machines/issues/8)).
+3. Specify a portable IR and trace format ([#3](https://github.com/acmiyaguchi/lemma-machines/issues/3)).
+4. Build on it: native exploration with shortest witnesses ([#5](https://github.com/acmiyaguchi/lemma-machines/issues/5)) and a Hy frontend experiment ([#6](https://github.com/acmiyaguchi/lemma-machines/issues/6)).
+
+Packaging the macro library for an external consumer ([#7](https://github.com/acmiyaguchi/lemma-machines/issues/7)) is independent.
 
 ## Origin and scope
 
