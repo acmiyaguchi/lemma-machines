@@ -115,6 +115,9 @@
       diff (mismatch subject diff hr ra rb {:init args} nil)
       _ (values nil ra))))
 
+(set M.initial initial)
+(set M.transition transition)
+
 ;; ----- Corpus replay ------------------------------------------------------------
 
 (fn M.corpus [subject ?opts]
@@ -215,7 +218,7 @@
 
 ;; ----- A backend-only mutation ------------------------------------------------------
 
-(fn M.emitted-backend [name ?rename]
+(fn M.emitted-backend [name ?rename ?edit]
   "A fixture backend that elaborates the source standalone and evaluates the
    emitter's forms, renaming emitted operator symbols through ?rename (for
    example {:<= :<}): a mutation of the emitted code only, which the source,
@@ -231,8 +234,9 @@
     {: name
      :prepare (fn [{: text : filename}]
                 (case (interp.parse text filename)
-                  m {:machine (fennel.eval (fennel.view (emit.module m builders))
-                                           {: filename})}
+                  m (let [form (emit.module m builders)
+                         code (fennel.view (if ?edit (?edit form) form))]
+                      {:machine (fennel.eval code {: filename})})
                   (nil msg) {:diagnostic msg}))
      :initial runner.backends.compiled.initial
      :transition runner.backends.compiled.transition}))

@@ -15,8 +15,11 @@
       text (if row (mutants.replace-once original row.from row.to) original)
       m (assert (interp.parse text filename))
       d (domain.build m (fennel.dofile (.. dir "/domain.fnl")))
-      r (explorer.search m d (tonumber (os.getenv :MAX_STATES)))]
-  (print (runner.view (collect [k v (pairs r)] (when (not= k :path) (values k v)))))
-  (when (and r.path (not= r.failure :limit))
+      limit (tonumber (os.getenv :MAX_STATES))
+      r (if (os.getenv :VALIDATE)
+            (explorer.validate {: filename : text} m d nil nil limit)
+            (explorer.search m d limit))]
+  (print (runner.view (collect [k v (pairs r)] (when (or r.mismatch (not= k :path)) (values k v)))))
+  (when (and (not r.mismatch) r.path (not= r.failure :limit))
     (print (explorer.replay {: filename : text} m d r.path)))
   (when (not r.complete?) (os.exit 1)))
