@@ -17,5 +17,10 @@
             pkgs.gnumake newer.quint (pkgs.callPackage ./nix/apalache.nix {})
           ];
         };
+        devShells.typescript = pkgs.mkShell {
+          inputsFrom = [ self.devShells.${system}.default ];
+          packages = [ pkgs.nodejs pkgs.typescript ];
+          NODE_PATH = "${pkgs.typescript}/lib/node_modules";
+        };
       });
 }

@@ -105,10 +105,21 @@ class FrontendTests(unittest.TestCase):
 
 class RuntimeTests(unittest.TestCase):
     def test_replay(self):
-        for case in ("counter", "turn", "probe"):
+        for case in ("clear", "counter", "turn", "probe"):
             m = load(case)
             expected = getattr(observations, case)()
             compare(expected, replay(m, expected), case, "make portable")
+
+    def test_reversed_actions_preserve_the_state_but_change_the_decision(self):
+        m, expected = load("clear"), observations.clear()
+        m["actions"].reverse()
+        actual = replay(m, expected)
+        event = actual["events"][1]
+        self.assertEqual(event["post"], expected["events"][1]["post"])
+        self.assertEqual(event["enabled"], ["fallback", "preferred"])
+        self.assertEqual(event["action"], "fallback")
+        with self.assertRaisesRegex(AssertionError, "clear event 2"):
+            compare(expected, actual, "clear", "make portable CASE=clear")
 
     def test_wrong_dispatch_and_failure_are_detected(self):
         m, expected = load("probe"), observations.probe()

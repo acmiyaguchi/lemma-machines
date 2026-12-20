@@ -123,6 +123,13 @@ Run `nix develop -c make portable` with uv installed to replay counter, steering
 Run `nix develop -c make portable-models` for the Hy counter model checks and pinned N=4 TLC comparison.
 The [standalone commands](portable/README.md#python-alone) run without Lua, Fennel or a solver.
 
+## M6 · Semantic preservation and verified compilation
+
+The [elaboration](docs/elaboration.md) and [expression rules](docs/semantics.md) describe what Fennel and Hy share and where their checks differ.
+The optional [TypeScript counter](portable/typescript/README.md) produces a standalone JavaScript module and the same portable IR as the Fennel and Hy counters.
+With uv installed, run `nix develop .#typescript -c make typescript` to compare the exports, replay the handwritten cases and all 168 reachable counter queries, and check the TypeScript export with TLC.
+The [preservation contract](docs/preservation.md) separates the finite results from the Lean proofs.
+
 ## Origin and scope
 
 Seeded from [fen at f178cbff](https://github.com/acmiyaguchi/fen/tree/f178cbff62e47bb05a7081be3b78a2abf03700eb) under the [MIT license](LICENSE).
@@ -133,6 +140,7 @@ No fen checkout is required.
 
 The adapters assume trusted finite domains and arithmetic within backend limits.
 The default Lua backend wraps integer overflow while the portable adapters check signed 64-bit arithmetic.
+TypeScript support is experimental and limited to the counter fragment, with `bigint` arguments and well-formed Unicode strings.
 See [Unsupported](docs/machine-language.md#unsupported) for language limits and [TLC measurements](docs/tlc.md#measurements) for explicit search limits.
 Use trusted machine sources and domain files.
 

@@ -75,7 +75,7 @@ nix develop -c make check-machines tlc
 ```
 
 The first command runs unit tests and the full matrix.
-Use CASE to select counter, turn, probe or queens.
+Use CASE to select clear, counter, turn, probe or queens.
 Both frontends feed both the Python backend and the Lua emitter through v1 data.
 The Lua bridge also compares the independent interpreter on every replay.
 The full run copies only the Python module and exported counter and turn artifacts into a separate directory and replays with an empty executable search path.
@@ -87,6 +87,44 @@ The first model target uses Hy counter data with the tutorial domain for Quint s
 It also fetches the pinned upstream N=4 model and compares its TLC boards.
 Set TLA_EXAMPLES to reuse a reference cache.
 The last command runs the existing Fennel regression and verification suites.
+
+The [TypeScript counter](typescript/README.md) has its own optional command.
+It uses the same v1 checker and counter observations.
+
+### Shared cases
+
+Run `nix develop -c make portable` for all paired cases or add `CASE=probe` to focus on evaluation order and types.
+A case has a name, two trusted surface declarations, any expected typed nodes or rejections, and a handwritten [v1 trace](../docs/portable-ir.md#trace-records).
+The [runner](conformance.py) checks each Fennel export for stable bytes, reads each export back and compares canonical trees after removing only `at`.
+Agreement between hosts alone cannot establish the intended semantics.
+
+| Case | Fennel | Hy | Independent checks |
+| --- | --- | --- | --- |
+| clear | [clear.fnl](machines/clear.fnl) | [clear.hy](machines/clear.hy) | Entire normalized tree, omission, clearing and priority with identical successors |
+| probe | [probe.fnl](machines/probe.fnl) | [probe.hy](machines/probe.hy) | Enum and option joins, simultaneous swap, present false, eager and lazy operands, overflow and later guard failure |
+| counter | [machine.fnl](../spec/machines/tutorial/machine.fnl) | [counter.hy](machines/counter.hy) | Exact fill, overshoot, reset, malformed calls and integer limits |
+| turn | [machine.fnl](../spec/machines/turn/machine.fnl) | [turn.hy](machines/turn.hy) | Steering, refusal and tool dispatch |
+
+The [elaboration cases](elaboration.py) give expected records directly, without calling either checker to construct them.
+For example, the two branches of `(if input.keep :yes :no)` infer a sorted enum even though the destination field accepts any string.
+Each rejection row gives a class, one source substitution per host and the diagnostic fragments that identify that class.
+The Fennel exporter must also exit unsuccessfully without writing partial output.
+Controls change a literal's inferred type and reverse two actions with the same update.
+
+The [observations](observations.py) use independent queries, so a pre-state need not be reachable.
+In `clear`, the event below starts with a present false flag and ends with it absent.
+The selected name distinguishes this result from choosing the second action.
+
+```python
+dict(pre=[7, [False]], input="clear", args=[],
+     enabled=["preferred", "fallback"], action="preferred", post=[7, []])
+```
+
+An initializer uses `init` in place of `pre`, `input` and `args`.
+A failed operation supplies `failure` in place of the successor and selected name.
+Omit `enabled` when the separate query fails, even if the step succeeds.
+The [portable tests](test_portable.py) deliberately substitute the wrong selected name without changing the returned state.
+These sampled expectations are separate from [exhaustive finite validation](../docs/preservation.md).
 
 ### N-Queens
 

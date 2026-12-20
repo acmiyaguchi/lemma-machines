@@ -64,6 +64,33 @@
                    a))]
     (io.write (wire.write :trace {:machine m.name : events}))))
 
+;; Collect every root and query separately from the handwritten cases.
+;; The interpreter uses the supplied export. The compiled side uses the
+;; original tutorial module, so disagreements fail before replay elsewhere.
+(fn counter-relation [m]
+  (let [explorer (require :spec.machines.explorer)
+        domain (require :lemma-machines.domain)
+        filename "spec/machines/tutorial/machine.fnl"
+        src {: filename :text (runner.read-file filename)}
+        d (domain.build m (f.dofile "spec/machines/tutorial/domain.fnl"))
+        variants (collect [_ i (ipairs m.inputs)] i.kind i.fields)
+        events []]
+    (fn observe-query [pre k r]
+      (let [input (. d.inputs k)
+            post (or r.state r.successor)
+            e (if pre
+                  {:pre (wire.slots m.state pre) :input input.type
+                   :args (wire.slots (. variants input.type) input)
+                   :enabled r.enabled :action r.action}
+                  {:init (wire.slots m.params
+                           (collect [i p (ipairs m.params)] p.name (. d.params k i)))})]
+        (if post (set e.post (wire.slots m.state post))
+            (set e.failure (diff.failure r.raised)))
+        (table.insert events e)))
+    (let [result (explorer.validate src m d nil observe-query)]
+      (assert result.complete? (runner.view result))
+      (io.write (wire.write :trace {:machine m.name : events})))))
+
 (fn boards [m n]
   (let [lib (require :examples.lib)
         bounds {:state {:row [0 n]}}
@@ -87,6 +114,7 @@
         (case cmd
           :boards (boards m (tonumber opt))
           :replay (replay m (wire.read :trace (runner.read-file opt)))
+          :counter-relation (counter-relation m)
           :models (let [q (require :lemma-machines.quint)
                         tla (require :lemma-machines.tla)
                         d (f.dofile :spec/machines/tutorial/domain.fnl)

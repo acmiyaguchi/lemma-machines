@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 
+import elaboration
 import observations
 from lemma import codec
 from lemma.frontend import parse
@@ -51,8 +52,8 @@ def pair(work, case, source, hy_machine):
         yield origin, path, m
 
 
-def check_trace(work, case, machines, expected):
-    command = f"make portable CASE={case.split('-')[0]}"
+def check_trace(work, case, machines, expected, command=None):
+    command = command or f"make portable CASE={case.split('-')[0]}"
     trace_path = work / f"{case}.trace"
     for origin, path, m in machines:
         text = codec.write("trace", expected, m)
@@ -104,7 +105,7 @@ def queens(work, reference):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("case", nargs="?", choices=["counter", "turn", "probe", "queens"])
+    parser.add_argument("case", nargs="?", choices=["clear", "counter", "turn", "probe", "queens"])
     parser.add_argument("--reference", type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
@@ -113,12 +114,18 @@ def main():
         invalid.write_text("(defmachine invalid (state {:n int}) (init [] {:n 1}))")
         result = export(work, invalid)
         codec.require(result.returncode and result.stderr and not result.stdout, "partial export")
-        for case, path in [("counter", "spec/machines/tutorial/machine.fnl"),
+        for case, path in [("clear", "portable/machines/clear.fnl"),
+                           ("counter", "spec/machines/tutorial/machine.fnl"),
                            ("turn", "spec/machines/turn/machine.fnl"),
                            ("probe", "portable/machines/probe.fnl")]:
             if not args.case or args.case == case:
                 src = HERE / f"machines/{case}.hy"
-                machines = pair(work, case, path, parse(src.read_text(), str(src)))
+                machines = list(pair(work, case, path, parse(src.read_text(), str(src))))
+                if case == "clear":
+                    elaboration.check_clear(machines)
+                if case == "probe":
+                    elaboration.check_joins(machines)
+                elaboration.rejections(work, case, export, ROOT / path, src)
                 check_trace(work, case, machines, getattr(observations, case)())
         if not args.case:
             isolated(work)

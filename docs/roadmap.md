@@ -3,20 +3,18 @@
 [The central question](https://github.com/acmiyaguchi/lemma-machines/issues/29) is when a property proved about a model also holds for the policy running in a host application.
 The [preservation contract](preservation.md) describes the evidence we have today.
 
-## Specify what the host libraries share
+## Shared semantics
 
-Use Fennel and Hy to document how a declaration becomes [portable IR](portable-ir.md).
-An independent implementer should be able to predict which declarations are accepted, how expressions evaluate and when host arithmetic changes the result.
+The M6 [elaboration guide](elaboration.md), [expression rules](semantics.md) and [shared cases](../portable/README.md#shared-cases) document how a Fennel or Hy declaration becomes [portable IR](portable-ir.md).
+Keep independent expectations for new expressions and for decisions that produce identical successor states.
 
-- [Map declarations to IR](https://github.com/acmiyaguchi/lemma-machines/issues/30) and [specify typing rules](https://github.com/acmiyaguchi/lemma-machines/issues/31).
-- [Define expression evaluation](https://github.com/acmiyaguchi/lemma-machines/issues/32) and [state arithmetic assumptions](https://github.com/acmiyaguchi/lemma-machines/issues/33).
-- [Test both hosts against handwritten expectations](https://github.com/acmiyaguchi/lemma-machines/issues/34), including cases where different actions produce identical states.
+The [preservation checks](preservation.md#what-carries-over-to-turn) cover every reachable turn query in Lua.
+Extending the Quint and TLC relation comparison to turn would test the model translations on a policy with more input variants and optional values.
 
-## Try TypeScript before Clojure
+## After the TypeScript counter
 
-The [TypeScript experiment](https://github.com/acmiyaguchi/lemma-machines/issues/35) starts with the [capped counter](../portable/machines/counter.hy).
-Compare the normalized IR with both existing exports, replay the same observations in JavaScript and check a finite model derived from the TypeScript export.
-Report each result separately, including any mismatch and the assumptions required for agreement.
-Use those findings to decide whether to extend the prototype beyond the counter.
+The [TypeScript experiment](../portable/typescript/README.md) establishes that a typed counter declaration can feed both executable JavaScript and a finite model.
+The next useful case is the [boundary probe](../portable/machines/probe.hy).
+Test optional booleans, evaluation order, simultaneous updates and overlapping guards before attempting the full turn policy or another host such as Clojure.
 
 See the [research journal](research-journal.md) for the reasoning behind this order.

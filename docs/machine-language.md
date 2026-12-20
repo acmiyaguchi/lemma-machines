@@ -7,11 +7,18 @@ The [theory note](machine-theory.md) states the semantics more formally, and the
 
 ## Portable execution
 
+[Elaboration to portable IR](elaboration.md) maps both host declarations to a typed tree and gives an executable example.
+The [typing and evaluation rules](semantics.md) cover each expression, including type joins, coercions and evaluation failures.
+
 The [Hy frontend and runtime](../portable/README.md) share the [v1 machine and trace format](portable-ir.md) with Fennel.
 Hy spells boolean literals `True` and `False` and absence `None`.
 The portable Lua adapter and Hy backend reject malformed records and distinguish booleans from integers.
 They check signed 64-bit arithmetic at every intermediate operation and report overflow as an evaluation failure.
 The Fennel tutorial below uses the original macro with native Lua arithmetic and caller-supplied typed records.
+
+An optional [TypeScript prototype](../portable/typescript/README.md) captures the capped counter with the TypeScript compiler API.
+Its checked JavaScript module uses `bigint` for integers and `undefined` for absence.
+The prototype covers the counter fragment only.
 
 ## Tutorial: a capped counter
 
@@ -314,7 +321,8 @@ Common elaboration messages, with `<...>` for the specific names:
 
 The compiled step uses Lua 5.4 integer arithmetic, which wraps on overflow: `math.maxinteger + 1` is `math.mininteger`.
 Quint's `int`, and Apalache's encoding of it, are unbounded mathematical integers.
-The two agree only while values stay in range, and no check today enforces that range at run time.
+The default Lua macro does not check that range at run time.
+The [arithmetic profiles](semantics.md#arithmetic-profiles) give examples where an intermediate overflows even though the final mathematical result fits.
 Floats are rejected as literals but not as input or parameter values (see [valid inputs](#valid-inputs)).
 
 The generated model is checked over a finite domain from `domain.fnl`:

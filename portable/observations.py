@@ -11,6 +11,13 @@ def step(pre, tag, args, enabled, post=None, failure=None):
     return dict(event, action=enabled[0], post=post)
 
 
+def clear():
+    return dict(machine="clear", events=[
+        dict(init=[], post=[0, []]),
+        step([7, [False]], "clear", [], ["preferred", "fallback"], [7, []]),
+    ])
+
+
 def counter():
     start = [0, 3, "counting", []]
     stopped = [3, 3, "stopped", ["limit"]]
@@ -20,6 +27,7 @@ def counter():
         dict(init=[False], failure="malformed"),
         step(start, "add", [0], [], failure="disabled"),
         step(start, "add", [1], ["add-below"], [1, 3, "counting", []]),
+        step([1, 3, "counting", []], "add", [2], ["add-to-limit"], stopped),
         step(start, "add", [5], ["add-to-limit"], stopped),
         step(stopped, "add", [1], [], failure="disabled"),
         step(stopped, "reset", [], ["reset"], start),
@@ -27,6 +35,11 @@ def counter():
         step(start, "stop", [[]], ["stop"], [0, 3, "stopped", []]),
         step(start, "missing", [], None, failure="malformed"),
         step(start, "add", [True], None, failure="malformed"),
+        dict(init=[MAX], post=[0, MAX, "counting", []]),
+        step([0, MAX, "counting", []], "add", [MAX-1], ["add-below"],
+             [MAX-1, MAX, "counting", []]),
+        # Well typed but unreachable. The room helper overflows before dispatch.
+        step([MIN, 1, "counting", []], "add", [1], None, failure="evaluation"),
     ])
 
 
@@ -64,6 +77,12 @@ def probe():
         step(high, "fallback", [[0]], ["eager"], failure="evaluation"),
         step(high, "lazy", [], ["lazy"], [0, 1, [False], True, ""]),
         step(start, "up", [], ["up"], start),
+        step(start, "classify", [True], ["classify"], [0, 1, [False], False, "yes"]),
+        step(high, "classify", [False], ["classify"], [MAX, 1, [], True, "no"]),
+        # enabled fails on the later guard, while step stops at the first match.
+        dict(pre=high, input="late", args=[], action="earlier", post=high),
+        step(high, "strict", [], ["strict"], failure="evaluation"),
+        step(high, "skip", [], [], failure="disabled"),
     ])
 
 

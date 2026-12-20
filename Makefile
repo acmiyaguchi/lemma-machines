@@ -62,6 +62,10 @@ portable:
 portable-models:
 	sh portable/models.sh
 
+.PHONY: typescript
+typescript:
+	cd portable && uv run --locked python -u ts_counter.py check
+
 .PHONY: correspondence
 correspondence:
 	set -e; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \

@@ -1,7 +1,41 @@
 # Semantic preservation
 
-[Milestone 6](https://github.com/acmiyaguchi/lemma-machines/issues/29) compares translations of a fixed, trusted [portable IR](portable-ir.md).
-The question is whether each translation preserves decisions, including decisions that leave every invariant true.
+[Milestone 6](https://github.com/acmiyaguchi/lemma-machines/issues/29) asks which guarantees about a model apply to a policy running in an application.
+For the capped counter, a state invariant transfers over the checked inputs if the application starts at a corresponding root, each call follows the same labeled transition and the predicate means the same thing on both states.
+Induct on the number of accepted calls.
+The initial state satisfies the predicate, every accepted call stays in the relation and a disabled call leaves caller data unchanged.
+The argument assumes that the application uses the returned state without intervening edits and satisfies the [arithmetic and record assumptions](semantics.md#sufficient-conditions-for-agreement).
+It gives no liveness guarantee or guarantee about effects performed by the caller.
+
+## From source to decisions
+
+The [Fennel macro](../src/lemma-machines/macros.fnl) elaborates the [tutorial](../spec/machines/tutorial/machine.fnl) and emits Lua.
+The [Hy macro](../portable/lemma/macros.hy) passes the [Hy declaration](../portable/machines/counter.hy) through the portable checker and compiles generated Hy forms for Python.
+The [TypeScript reader](../portable/typescript/capture.cjs) inspects a [typed declaration](../portable/machines/counter.ts) and shares the portable checker with Hy.
+The [JavaScript backend](../portable/typescript/runtime.cjs) compiles the resulting data to closures.
+The three [v1 exports](portable-ir.md) agree byte for byte after removing only source locations.
+The [shared cases](../portable/README.md#shared-cases) also check handwritten trees because shared normalization can hide an error.
+
+For example, start at limit three and add one, then two.
+The second add exactly fills the remaining room.
+Only `add-to-limit` is enabled and the successor has count three, mode stopped and note limit.
+Changing the first guard to accept equality keeps the same count but enables both actions and selects `add-below`.
+The handwritten trace catches the wrong decision in JavaScript and TLC rejects the mutated TypeScript export for overlap.
+
+| Evidence | What was checked | Remaining assumptions |
+| --- | --- | --- |
+| Handwritten replay | 16 counter observations for all three exports on portable Lua and Python, plus the TypeScript export on JavaScript | Expected cases, trace adapters and untested source forms |
+| Exhaustive execution | The [bridge](../portable/bridge.fnl) checks the interpreter on TypeScript IR against compiled Fennel, then replays 3 initializations and 168 queries on portable Lua, Python and JavaScript | Native domain enumeration, state identity, runtime and comparison code |
+| Quint and Apalache | Fennel and Hy models pass simulation, induction and eight-step safety checks | Domain tables, invariant translation, adapter and solver |
+| TLC | Hy and TypeScript exports give 21 reachable states and 33 states in separate induction runs | Domain tables, TLA+ adapter and checker |
+| Relation comparison | The Fennel counter's native roots and decisions agree with Quint and TLC under the projections below | Observation code, graph decoding and the common IR |
+| Lean | `preservation` checks a typed stack compiler and `Counter.agrees` checks two handwritten counter definitions | Lean kernel, chosen definitions and their unverified connection to the repository |
+
+The [tutorial domain](../spec/machines/tutorial/domain.fnl) includes counts 0–3, limits 1–3, both modes, and notes absent, manual or limit.
+The input choices are add 0–4, reset and stop with absent or manual reason.
+The checks support count bounds, counting strictly below the limit, notes only while stopped and at most one enabled action per input in this domain.
+Outside the domain the handwritten cases test selected behavior, including checked overflow on an unreachable state.
+No theorem connects the host compilers or the complete generated programs to these models.
 
 ## Contract
 
@@ -41,9 +75,13 @@ A shared front-end mistake can survive every comparison, so keep the independent
 
 ```sh
 nix develop -c make check
+nix develop -c make portable
+nix develop .#typescript -c make typescript
 VALIDATE=1 nix develop -c make explore
 VALIDATE=1 nix develop -c make explore MACHINE=spec/machines/turn
 nix develop -c make correspondence
+nix develop -c make models
+nix develop -c make portable-models
 make proofs
 ```
 
@@ -89,8 +127,18 @@ The baseline has three roots and 51 accepted edges.
 Separate temporary Next edits remove the exact-limit add at limit one and admit a zero add there.
 Each run must succeed in TLC and yield exactly the specified difference.
 A compile failure, unmatched edit or surviving mutant fails the command.
-Turn uses the same Lua validator.
-Extending this model comparison to turn requires adapting the domain assertions, observation decoder and negative controls.
+### What carries over to turn
+
+The [turn domain](../spec/machines/turn/domain.fnl) uses limits 1–3, tool choice absent, none or auto, remaining budget 0–3 and refusals 0–2.
+The same Lua validator covers the full 53-state relation above.
+The [Hy turn declaration](../portable/machines/turn.hy) matches the Fennel export and six handwritten observations agree across both portable runtimes.
+The generated Fennel model passes simulation, induction and a 12-step bounded check.
+The steering mutation retains an earlier refusal but still passes every generated invariant.
+The [steering contract](steering-contract.md) and independent fixtures reject it.
+That distinction matters whenever the desired policy is stronger than the stated invariants.
+
+The exhaustively compared Quint and TLC relations, TypeScript capture, JavaScript replay and Lean counter theorem are specific to the counter.
+Repeating the model correspondence check for turn would require its domain assertions, observation decoder and negative controls.
 
 ### Mechanized proofs
 
