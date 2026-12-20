@@ -66,3 +66,9 @@ portable-models:
 correspondence:
 	set -e; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
 	  fennel scripts/machines/correspondence.fnl "$$work"
+
+.PHONY: proofs
+proofs:
+	nix shell --impure --expr \
+	  '(builtins.getFlake (toString ./.)).inputs.nixpkgs.legacyPackages.$${builtins.currentSystem}.lean4' \
+	  -c sh -ec 'for file in proofs/*.lean; do lean -DwarningAsError=true "$$file"; done'
