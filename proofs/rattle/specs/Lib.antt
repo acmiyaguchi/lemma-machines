@@ -1,0 +1,10 @@
+from Prim.Native.Nat use ℕ
+from native.Bool use ltb
+from std.Bool use cond
+
+abbrev pub choose : ℕ → ℕ → ℕ → ℕ → ℕ
+choose mode tag amount room =
+  cond (ltb tag 1)
+    (cond (ltb 0 mode) 0 (cond (ltb amount 1) 0 (cond (ltb amount room) 1 2)))
+    (cond (ltb tag 2) (cond (ltb mode 1) 3 0)
+      (cond (ltb tag 3) (cond (ltb 0 mode) 4 0) 0))

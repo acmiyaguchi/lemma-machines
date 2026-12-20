@@ -1,0 +1,12 @@
+// Dispatch projection. Tags 0/1/2 mean add/stop/reset. Mode 0 is counting.
+// Result 0 is disabled, 1..4 are the tutorial actions in declaration order.
+#[total]
+pub fn dispatch(mode: u8, tag: u8, by: u8, room: u8) -> u8
+    ensures { result ≡ specs.choose mode tag by room }
+{
+    if mode == 0 {
+        if tag == 0 {
+            if by == 0 { 0 } else if by < room { 1 } else { 2 }
+        } else if tag == 1 { 3 } else { 0 }
+    } else if tag == 2 { 4 } else { 0 }
+}

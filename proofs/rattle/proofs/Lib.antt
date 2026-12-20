@@ -1,0 +1,7 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+use Rattle.counter.crate.needs as needs
+
+pub dispatch {𝓁} : needs.dispatch-needs {𝓁}
+dispatch = record { returns = λ known. grind_qf }
