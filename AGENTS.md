@@ -33,6 +33,7 @@ Generated models are temporary and never checked in.
 | `spec/machines/differential.fnl` | Replays the interpreter against the compiled backend. |
 | `spec/machines/fixtures/` | Handwritten expectations, negative controls and fixture machines. |
 | `spec/machines/{tutorial,turn}/` | Example machines with `domain.fnl` check bounds and `mutants.tsv` source mutations. |
+| `spec/machines/turn/contract.fnl` | Independent steering contract over observed pre/input/post transitions ([note](docs/steering-contract.md)). |
 | `scripts/machines/` | Fixture runner, model generator and the `make models` driver. |
 | `scripts/spec/` | Quint simulation and Apalache proof runners. |
 | `scripts/package/` | External consumer test for the `make install` layout. |

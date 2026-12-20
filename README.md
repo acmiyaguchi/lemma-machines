@@ -68,6 +68,7 @@ Read the [language reference](docs/machine-language.md) to write a machine and t
 A proof about a generated model depends on the stated domain and does not verify the compiler.
 Both execution paths can agree on an incorrect policy.
 The [steering fixtures](spec/machines/fixtures/cases/steering.fnl) demonstrate why independent expectations matter.
+The [steering contract](docs/steering-contract.md) shows that one short transition rule can catch the same defect.
 
 ## How it fits together
 

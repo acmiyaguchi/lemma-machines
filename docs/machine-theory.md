@@ -50,6 +50,11 @@ The [v1 mutation](../spec/machines/turn/mutants.tsv) leaves one refusal.
 A faithful interpreter of that mutated definition should reproduce the wrong result.
 Only the independent expectation tells us that the rule itself is wrong.
 
+The [steering contract](steering-contract.md) is a second, smaller independent expectation.
+It states the steered polling reply as one pre/input/post rule and checks every transition of the bounded turn exploration on both backends.
+It rejects the v1 mutation, which every generated invariant accepts, and leaves the rest of the machine unconstrained.
+The note compares it with fen's handwritten policy and lists what stays trusted.
+
 ## Possible native exploration
 
 For a finite domain D, define Post(X) as the successors of states in X under all legal inputs in D.

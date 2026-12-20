@@ -519,6 +519,10 @@ Two controls show what each check can see:
 - A shared source defect: the steering mutant from `mutants.tsv` changes the turn source.
   Both backends agree on it, so the differential stays silent, and only the handwritten steering fixtures fail.
 
+The [steering contract](steering-contract.md) in [`spec/machines/turn/contract.fnl`](../spec/machines/turn/contract.fnl) also rejects that mutant.
+It checks a single transition rule against every transition of the same bounded turn exploration, on both backends.
+Its Busted test runs in `make check`.
+
 To reproduce one failure without a solver, run one case file on one backend, for example the deliberately corrupted expectation:
 
 ```sh
