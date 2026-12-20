@@ -1,0 +1,22 @@
+;; Explore one machine and optionally replay one numbered TSV mutation.
+(local fennel (require :fennel))
+(set fennel.path (.. "./src/?.fnl;./?.fnl;./scripts/?.fnl;" fennel.path))
+(set fennel.macro-path (.. "./src/?.fnl;" fennel.macro-path))
+(local mutants (require :lib.mutants))
+(local domain (require :lemma-machines.domain))
+(local runner (require :spec.machines.fixtures.runner))
+(local interp (require :spec.machines.interpreter))
+(local explorer (require :spec.machines.explorer))
+
+(let [dir (or (. arg 1) :spec/machines/tutorial)
+      filename (.. dir "/machine.fnl")
+      original (runner.read-file filename)
+      row (when (. arg 2) (assert (. (mutants.rows dir) (tonumber (. arg 2))) "bad mutant"))
+      text (if row (mutants.replace-once original row.from row.to) original)
+      m (assert (interp.parse text filename))
+      d (domain.build m (fennel.dofile (.. dir "/domain.fnl")))
+      r (explorer.search m d (tonumber (os.getenv :MAX_STATES)))]
+  (print (runner.view (collect [k v (pairs r)] (when (not= k :path) (values k v)))))
+  (when (and r.path (not= r.failure :limit))
+    (print (explorer.replay {: filename : text} m d r.path)))
+  (when (not r.complete?) (os.exit 1)))

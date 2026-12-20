@@ -63,32 +63,7 @@
   (write (.. out :/checks.tsv) (quint.checks m))
   (write (.. out :/verify.tsv) (quint.verify m (or domains.steps 10))))
 
-(fn loose-pattern [literal]
-  "A Lua pattern matching literal with any run of whitespace where it has
-   one, so reformatting the machine source does not break a mutant."
-  (let [parts (icollect [word (string.gmatch literal "%S+")]
-                (pick-values 1
-                             (string.gsub word "[%^%$%(%)%%%.%[%]%*%+%-%?]"
-                                          "%%%0")))]
-    (table.concat parts "%s+")))
-
-(fn replace-once [text from to]
-  (let [pattern (loose-pattern from)
-        (i j) (string.find text pattern)]
-    (when (not i) (error (.. "mutant target not found: " from) 0))
-    (when (string.find text pattern (+ j 1))
-      (error (.. "mutant target is not unique: " from) 0))
-    (.. (string.sub text 1 (- i 1)) to (string.sub text (+ j 1)))))
-
-(fn mutants [dir]
-  (let [rows []]
-    (each [line (string.gmatch (or (proc.read (.. dir :/mutants.tsv)) "")
-                               "[^\n]+")]
-      (when (not (string.match line "^#"))
-        (let [[from to expect why] (icollect [c (string.gmatch line "[^\t]+")]
-                                     c)]
-          (table.insert rows {: from : to : expect : why}))))
-    rows))
+(local mutants (require :lib.mutants))
 
 (fn simulate [model invariant steps]
   "Run quint simulation; returns :violated, :holds or :error with output."
@@ -155,9 +130,9 @@
       (report (proc.ok? (.. "fennel scripts/spec/verify.fnl " (q out)))
               (.. dir ": Apalache obligations of the generated model")))
     (check-conformance dir m source out)
-    (each [k row (ipairs (mutants dir))]
+    (each [k row (ipairs (mutants.rows dir))]
       (let [mdir (.. work :/mutant k)
-            (ok err) (pcall #(generate (elaborate (replace-once text row.from
+            (ok err) (pcall #(generate (elaborate (mutants.replace-once text row.from
                                                                 row.to)
                                                   source)
                                        domains source mdir))]
