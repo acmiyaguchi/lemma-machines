@@ -1,0 +1,67 @@
+# Sequential machines and replay, version 1
+
+This proposal describes a deterministic transition function and a separate enabled-action query. A model checker supplies its own domains, bounds and search strategy. No solver or host syntax is part of the machine.
+
+## Decisions
+
+1. Check the declared argument types and bind initialization parameters by position. Evaluate requirements in order. The first false requirement rejects initialization with its one-based index. Otherwise evaluate the initial fields, filling omitted options with absence. All other fields are required.
+2. A state is a complete typed record. An input selects a declared variant by its string tag and supplies that variant's fields. Invalid data is malformed before evaluation. For each action of that variant evaluate its guard against the same state and input. The enabled query returns every matching name in declaration order.
+3. Step stops at the first true guard. No match means disabled. Multiple matches signal overlap even if their updates coincide. A later guard error can fail the enabled query independently of step. Evaluate all selected assignments against the old snapshot, retain omitted fields and return a fresh record. Explicit absence clears an option. No operation changes caller data.
+4. Invariants are predicates on states for checking. They do not participate in dispatch.
+
+Booleans are strict. Ordered short-circuit `and`, `or` and unary `not` return booleans. Multiway `if` evaluates only the first matching value or the final fallback. Integer addition, subtraction and ordered comparisons use exact integers. A bounded backend must declare its range and signal overflow before wrapping. Equality and inequality compare values, including option presence. Strings compare by bytes. An enum is a finite set of strings.
+
+Helpers are pure and can see their typed parameters and earlier helpers. Only actions see input. Actions and invariants see state. Calls evaluate arguments in order. Options have two constructors, none and some, including some false. Nested options are excluded. `some?` tests presence. `default` evaluates both operands and selects the fallback only on absence. An evaluation error produces no result.
+
+## Canonical data
+
+[wire.fnl](../src/lemma-machines/wire.fnl) writes one ASCII form with one space between adjacent elements and no trailing newline. Read it as data with reader evaluation disabled. The symbols are the envelope and container tags and the boolean tokens `true` and `false`. Map those tokens explicitly if the host reads them as symbols.
+
+```text
+document = (lemma-ir 1 machine) | (lemma-trace 1 trace)
+value    = true | false | integer | string | (seq value*) | (record entry+)
+entry    = (string value)
+```
+
+Integers use minimal signed decimal without a plus sign or negative zero. The Fennel codec supports signed 64-bit integers. Strings are double quoted. Encode each byte outside printable ASCII, plus quote, backslash and percent, as percent followed by two uppercase hex digits. Thus a newline is `%0A`. Sort record keys by unescaped byte order, unique. Preserve sequence order. The sole empty collection is `(seq)`. Sharing has no meaning. Reject cycles, holes, mixed keys, floats, unknown tags, extra forms and unsupported versions. A schema extension requires a new version.
+
+## Machine records
+
+Names below are literal string keys. Brackets denote ordered sequences in this description. The [elaborator](../src/lemma-machines/ir.fnl) defines the normalized data written by the codec.
+
+| Record | Fields |
+|---|---|
+| Machine | name, state [field], inputs [variant], params [field], init, helpers [helper], actions [action], invariants [invariant] |
+| Field | name, type |
+| Variant | kind, fields [field] |
+| Init | requires [expression], fields [assignment], at |
+| Helper | name, params [field], body, type, at |
+| Action | name, input (variant tag), guard, update [assignment], at |
+| Assignment | field (name), value (expression) |
+| Invariant | name, expr, at |
+| Type | kind is int, bool, str, enum (values [string]), option (of type), strlit (value string) or none |
+| Expression | op, type, at and the operands below |
+
+Literal `lit` carries value. `none` has no operands, `some` carries arg, state and input references carry field, and `var` carries name. A `call` carries name and args. Remaining operations carry args in evaluation order, using the [language operators](machine-language.md) including `=`, `not=`, `+`, `-`, `<`, `<=`, `>` and `>=`. Conditional args alternate condition and branch with a final fallback.
+
+Sort state and variant fields and assignments by field name, variants by kind and distinct enum values by byte order. Preserve parameter, requirement, helper, action and invariant order. The optional diagnostic string `at` contains file and line. It participates in serialization. Use `ir.strip-locations` before writing to compare machines across source paths.
+
+## Trace records
+
+A trace contains machine (name) and events (ordered independent observations). Pair it with the exact machine artifact. An initialization event has init (parameter slots). A transition event has pre (state slots), input (variant tag), args (variant slots), enabled (ordered names) and, on success, action (selected name). Each successful event has post (state slots). A failed event instead carries failure, one of `requirement`, `disabled`, `malformed` or `evaluation`. Omit enabled if the query failed. A trace captures the failure class. Replay against source additionally checks requirement numbers and disabled messages.
+
+Slots follow the corresponding declaration order. Required slots contain their scalar. Option slots are empty or singleton sequences. For example, `(seq 0 (seq) (seq false))` encodes zero, absence and present false. The Fennel adapters `wire.slots` and `wire.unpack-slots` convert records to and from these sequences.
+
+```fennel
+(local wire (require :lemma-machines.wire))
+(local interp (require :spec.machines.interpreter))
+(local machine (assert (interp.parse source filename)))
+(local encoded (wire.write :ir machine))
+(local handle (interp.load (wire.read :ir encoded)))
+```
+
+## Evidence and gaps
+
+The reader checks canonical syntax by reprinting. It assumes trusted, elaborated data and does not validate declaration schemas, expression types or trace consistency. Consumers must reject unsupported fields and operations. The [tests](../spec/machines/wire_test.fnl) round-trip declarations and observations, then compare interpreter results with handwritten fixtures and compiled transitions. No runtime or solver consumes the format by default.
+
+Both Lua paths currently use truthiness and operand-returning boolean operators, machine-width wrapping arithmetic and nil for absence. Both accept unchecked caller values including floats, ignore extra fields and can treat unknown tags as disabled. The interpreter reports some malformed data separately. Backends need strict boundary checks, checked arithmetic and explicit option conversion. The IR rules above apply independently of these implementation gaps. Existing Quint checks assume finite domains and mathematical integers. They establish neither compiler correctness nor cross-host equivalence.

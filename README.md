@@ -111,3 +111,5 @@ No fen checkout is required.
 Current limitations include differences between Lua integer overflow and mathematical integers, and the closed set of types and operations listed under [Unsupported](docs/machine-language.md#unsupported).
 Use trusted machine sources and domain files.
 See the [issue tracker](https://github.com/acmiyaguchi/lemma-machines/issues) for the research plan.
+
+The [portable IR and trace proposal](docs/portable-ir.md) includes a Fennel reader and writer for trusted v1 data. Run `nix develop -c make check` for round-trip and replay tests.
