@@ -41,7 +41,16 @@
 (var eval nil)
 
 (fn args [e env]
-  (icollect [_ a (ipairs e.args)] (eval a env)))
+  (collect [i a (ipairs e.args)] i (eval a env)))
+
+;; The portable interpreter checks intermediate results independently of the
+;; compiled arithmetic hooks. Legacy fixtures continue to observe Lua wrapping.
+(fn arithmetic [op a b checked]
+  (let [result (if (= op "+") (+ a b) (- a b))]
+    (when (and checked (not= b 0)
+               (if (if (= op "+") (> b 0) (< b 0)) (< result a) (> result a)))
+      (error "integer overflow" 0))
+    result))
 
 (set eval
      (fn [e env]
@@ -88,7 +97,7 @@
            (eval h.body {:vars (collect [i p (ipairs h.params)]
                                  p.name
                                  (. vals i))
-                         :helpers env.helpers}))
+                         :checked env.checked :helpers env.helpers}))
          op
          (let [[a b] (args e env)]
            (case op
@@ -98,17 +107,17 @@
              :<= (<= a b)
              :> (> a b)
              :>= (>= a b)
-             "+" (+ a b)
-             "-" (- a b)
+             "+" (arithmetic op a b env.checked)
+             "-" (arithmetic op a b env.checked)
              _ (error (.. "interpreter: unknown operation " (tostring op))))))))
 
 (set M.eval eval)
 
 ;; ----- Machines ---------------------------------------------------------------
 
-(fn M.load [m]
+(fn M.load [m ?checked]
   "A handle for IR `m`: the IR plus helper and action lookup tables."
-  {:ir m
+  {:ir m :checked ?checked
    :helpers (collect [_ h (ipairs m.helpers)] h.name h)
    :actions (collect [_ a (ipairs m.actions)] a.name a)})
 
@@ -120,7 +129,7 @@
    requires form in order like the compiled initializer's assert."
   (let [m h.ir
         env {:vars (collect [i p (ipairs m.params)] p.name (. args i))
-             :helpers h.helpers}]
+             :checked h.checked :helpers h.helpers}]
     (each [i r (ipairs m.init.requires)]
       (when (not (eval r env))
         (error (.. m.name ": init requirement " i " failed") 0)))
@@ -129,14 +138,14 @@
 (fn enabled? [h a state input]
   (and (= input.type a.input) (eval a.guard
                                     {:vars {}
-                                     :helpers h.helpers
+                                     :checked h.checked :helpers h.helpers
                                      : state
                                      : input})))
 
 (fn M.successor [h a state input]
   "A fresh successor: each named field evaluated against the pre-state, every
    other declared field copied."
-  (let [env {:vars {} :helpers h.helpers : state : input}
+  (let [env {:vars {} :checked h.checked :helpers h.helpers : state : input}
         given (collect [_ f (ipairs a.update)] f.field f.value)]
     (collect [_ f (ipairs h.ir.state)]
       f.name

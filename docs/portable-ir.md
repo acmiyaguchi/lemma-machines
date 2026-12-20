@@ -1,6 +1,6 @@
 # Sequential machines and replay, version 1
 
-This proposal describes a deterministic transition function and a separate enabled-action query. A model checker supplies its own domains, bounds and search strategy. No solver or host syntax is part of the machine.
+This format describes a deterministic transition function and a separate enabled-action query. A model checker supplies its own domains, bounds and search strategy. No solver or host syntax is part of the machine.
 
 ## Decisions
 
@@ -60,8 +60,16 @@ Slots follow the corresponding declaration order. Required slots contain their s
 (local handle (interp.load (wire.read :ir encoded)))
 ```
 
-## Evidence and gaps
+## Implementations and evidence
 
-The reader checks canonical syntax by reprinting. It assumes trusted, elaborated data and does not validate declaration schemas, expression types or trace consistency. Consumers must reject unsupported fields and operations. The [tests](../spec/machines/wire_test.fnl) round-trip declarations and observations, then compare interpreter results with handwritten fixtures and compiled transitions. No runtime or solver consumes the format by default.
+The [Fennel exporter](../portable/README.md#exporting-fennel-from-another-project) elaborates trusted source and writes v1.
+The Fennel reader checks canonical syntax by reprinting and assumes trusted elaborated data.
+The [Python codec](../portable/lemma/codec.py) additionally validates declarations, references and expression types.
+Pass the machine to the trace reader to check typed slots and action names.
+Malformed observations can deliberately supply invalid arguments.
 
-Both Lua paths currently use truthiness and operand-returning boolean operators, machine-width wrapping arithmetic and nil for absence. Both accept unchecked caller values including floats, ignore extra fields and can treat unknown tags as disabled. The interpreter reports some malformed data separately. Backends need strict boundary checks, checked arithmetic and explicit option conversion. The IR rules above apply independently of these implementation gaps. Existing Quint checks assume finite domains and mathematical integers. They establish neither compiler correctness nor cross-host equivalence.
+The [portable runners](../portable/README.md#portability-findings) check signed 64-bit arguments and intermediate arithmetic on both hosts.
+The default Lua macro retains native arithmetic and expects well-typed records from callers.
+The [wire tests](../spec/machines/wire_test.fnl) and [four-way replay](../portable/conformance.py) compare selected observations against handwritten expectations.
+Quint checks assume finite domains and mathematical integers.
+These checks do not establish compiler correctness or general equivalence.

@@ -5,6 +5,14 @@ It describes shipped behavior only, using the [elaborator](../src/lemma-machines
 The language originated as a test-only pilot in fen (see the [pilot report](https://github.com/acmiyaguchi/fen/blob/f178cbff62e47bb05a7081be3b78a2abf03700eb/docs/executable-machines.md)).
 The [theory note](machine-theory.md) states the semantics more formally, and the [roadmap](https://github.com/acmiyaguchi/lemma-machines/issues) lists open work.
 
+## Portable execution
+
+The [Hy frontend and runtime](../portable/README.md) share the [v1 machine and trace format](portable-ir.md) with Fennel.
+Hy spells boolean literals `True` and `False` and absence `None`.
+The portable Lua adapter and Hy backend reject malformed records and distinguish booleans from integers.
+They check signed 64-bit arithmetic at every intermediate operation and report overflow as an evaluation failure.
+The Fennel tutorial below uses the original macro with native Lua arithmetic and caller-supplied typed records.
+
 ## Tutorial: a capped counter
 
 The tutorial machine lives in [`spec/machines/tutorial/`](../spec/machines/tutorial/machine.fnl).
