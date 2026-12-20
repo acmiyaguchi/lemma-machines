@@ -498,7 +498,9 @@ Values follow the compiled code's Lua semantics, so the two can be compared on a
 `and` and `or` return an operand, guards test truthiness, arithmetic wraps and a missing input field raises where Lua raises.
 The init requirement message is identical.
 The no-match message has the same text without Lua's position prefix, which the fixtures' suffix match and the differential both ignore.
-Lua's own errors, such as comparing a missing field, may differ in wording; the differential only requires both backends to raise.
+Replay distinguishes disabled steps and failed requirements by their specified messages.
+It reports evaluation errors even if both sides raise. For malformed data the missing-number comparison may name nil and number in either order.
+Each backend receives independent copies of initialization arguments, state and input. Replay checks all three for mutation.
 
 `interp.analyse` returns every enabled action, the first-match selection, an overlap flag and whether the input was disabled, so an overlap is reported apart from the action the runtime takes.
 `interp.shape-problem` says why a state or input lies outside the declared types; an input whose `type` names no declared kind is a valid, disabled input.
@@ -506,7 +508,9 @@ Every case it flags must be outside the Quint domain, which `fixtures.fnl` check
 
 ### Differential replay
 
-[`spec/machines/differential.fnl`](../spec/machines/differential.fnl) runs the interpreter and the compiled Fennel side by side and compares enabled lists, successors and rejections.
+[`spec/machines/differential.fnl`](../spec/machines/differential.fnl) runs the interpreter and the compiled Fennel side by side and compares enabled lists, selected actions, successors and rejections.
+The compiled `step-with-action` returns the successor and the name from the branch actually taken. The public `step` keeps only the successor.
+Run `nix develop -c fennel scripts/machines/fixtures.fnl --replay-emitter` to isolate the corrupted emitter. A successful control prints the expected mismatch and exits zero.
 It replays every pre-state of a machine's cases with every input of that machine's cases, and every init case's arguments.
 It also explores the turn machine breadth-first from limits 1, 2, 3 and 7 with every tool choice, offering every input of [`spec/machines/turn/space.fnl`](../spec/machines/turn/space.fnl) in every reachable state.
 The first mismatch prints the path, both values, the interpreter's deciding action as `<file>:<line>`, the pre-state and the input.

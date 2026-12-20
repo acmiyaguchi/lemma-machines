@@ -23,20 +23,25 @@
   "A raised message without Lua's leading `<chunk>:<line>: ` position."
   (pick-values 1 (string.gsub msg "^.-:%d+: " "" 1)))
 
-(fn specified? [msg]
-  ;; Messages docs/machine-language.md specifies; other raises are Lua's own
-  ;; (a comparison with a missing field), whose wording may differ.
-  (or (string.find msg "no action accepts input" 1 true)
-      (string.find msg "init requirement" 1 true)))
+(fn M.failure [msg]
+  (when msg
+    (let [m (strip msg)]
+      (if (m:match "^.+: no action accepts input ") :disabled
+          (m:match "^.+: init requirement %d+ failed$") :requirement
+          :evaluation))))
 
-(fn compare-raise [path a b]
-  (if (and a b)
-      (when (and (or (specified? a) (specified? b)) (not= (strip a) (strip b)))
-        [path (strip a) (strip b)])
-      (or a b)
-      [path
-       (if a (.. "raised " a) "returned")
-       (if b (.. "raised " b) "returned")]))
+(fn missing-number? [msg]
+  (and msg (or (= (strip msg) "attempt to compare nil with number")
+               (= (strip msg) "attempt to compare number with nil"))))
+
+(fn compare-raise [path a b malformed]
+  ;; Even two evaluation failures are evidence of a problem on typed data.
+  (let [ka (M.failure a)
+        kb (M.failure b)]
+    (when (and (not (and malformed (missing-number? a) (missing-number? b)))
+               (or (not= ka kb) (= ka :evaluation)
+                   (and a b (not= (strip a) (strip b)))))
+      [path (if a (strip a) "returned") (if b (strip b) "returned")])))
 
 (fn compare-value [path a b]
   (let [(p x y) (runner.first-difference path a b)]
@@ -44,17 +49,15 @@
 
 (fn M.compare-transition [ra rb]
   "The first difference between two :transition results, or nil."
-  (or (compare-raise :enabled ra.enabled-raised rb.enabled-raised)
-      (when (and ra.enabled rb.enabled)
-        (compare-value :enabled ra.enabled rb.enabled))
-      (compare-raise :step ra.raised rb.raised)
-      (when (and ra.successor rb.successor)
-        (compare-value :post ra.successor rb.successor))))
+  (or (compare-raise :enabled ra.enabled-raised rb.enabled-raised ra.malformed)
+      (compare-value :enabled ra.enabled rb.enabled)
+      (compare-raise :step ra.raised rb.raised ra.malformed)
+      (compare-value :action ra.action rb.action)
+      (compare-value :post ra.successor rb.successor)))
 
 (fn M.compare-initial [ra rb]
-  (or (compare-raise :initial ra.raised rb.raised)
-      (when (and ra.state rb.state)
-        (compare-value :post ra.state rb.state))))
+  (or (compare-raise :initial ra.raised rb.raised ra.malformed)
+      (compare-value :post ra.state rb.state)))
 
 (fn locate [h ra rb]
   "Where the interpreter says the decision was made: the selected (or
@@ -93,16 +96,22 @@
 (fn transition [subject hr hs pre input]
   "Compare one pre-state and input on both backends: the first mismatch, or
    nil and the interpreter's result."
-  (let [ra (reference.transition hr (copy pre) (copy input))
-        rb (subject.transition hs (copy pre) (copy input))]
-    (case (M.compare-transition ra rb)
+  (let [pa (copy pre) ia (copy input)
+        pb (copy pre) ib (copy input)
+        ra (reference.transition hr pa ia)
+        rb (subject.transition hs pb ib)]
+    (case (or (compare-value :pre pre pa) (compare-value :input input ia)
+              (compare-value :pre pre pb) (compare-value :input input ib)
+              (M.compare-transition ra rb))
       diff (mismatch subject diff hr ra rb pre input)
       _ (values nil ra))))
 
 (fn initial [subject hr hs args]
-  (let [ra (reference.initial hr args)
-        rb (subject.initial hs args)]
-    (case (M.compare-initial ra rb)
+  (let [a (copy args) b (copy args)
+        ra (reference.initial hr a)
+        rb (subject.initial hs b)]
+    (case (or (compare-value :init args a) (compare-value :init args b)
+              (M.compare-initial ra rb))
       diff (mismatch subject diff hr ra rb {:init args} nil)
       _ (values nil ra))))
 

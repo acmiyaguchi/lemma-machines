@@ -215,3 +215,44 @@
                                          (ids r.failed))
                         (each [_ f (ipairs r.failed)]
                           (assert.are.equal :post.refusals f.path)))))))))
+
+(describe "replay evidence"
+  (fn []
+    (it "detects a wrong choice even with identical successors"
+      (fn []
+        (let [src {:filename "same.fnl"
+                   :text "(import-macros {: defmachine} :lemma-machines.macros)
+                          (defmachine same (state {:n int}) (input :tick {})
+                            (init [n int] {:n n})
+                            (action first :tick true {:n 1})
+                            (action second :tick true {:n 1}))"}
+              m (. (compiled.prepare src) :machine)
+              a (interpreter.transition (. (interpreter.prepare src) :machine)
+                                        {:n 0} {:type :tick})
+              b (compiled.transition m {:n 0} {:type :tick})]
+          (assert.are.same [:first :second] b.enabled)
+          (assert.are.equal 1 (select "#" (m.step {:n 0} {:type :tick})))
+          (assert.is_nil (differential.compare-transition a b))
+          (set b.action :second)
+          (assert.are.same [:action :first :second]
+                           (differential.compare-transition a b)))))
+    (it "never counts unrelated evaluation errors as rejection"
+      (fn []
+        (let [bad {:raised "bad index"}]
+          (assert.truthy (differential.compare-transition bad {:raised "bad call"}))
+          (assert.truthy (differential.compare-transition bad bad))
+          (assert.truthy (differential.compare-transition
+                           {:raised "m: no action accepts input tick"} bad)))))
+    (it "preserves caller arguments and reports their mutation"
+      (fn []
+        (let [backend {:name :mutator :prepare compiled.prepare
+                       :initial (fn [m args]
+                                  (let [r (compiled.initial m args)]
+                                    (tset args 1 999)
+                                    r))}
+              files [:spec/machines/fixtures/cases/initialization.fnl]
+              r (runner.run backend files)
+              d (differential.corpus backend {: files})]
+          (assert.are.equal "init[1]" (. r.failed 1 :path))
+          (assert.are.equal "init[1]" d.mismatch.path)
+          (assert.are.equal 1 (. d.mismatch.pre.init 1)))))))

@@ -105,13 +105,27 @@
             caught (icollect [_ f (ipairs mutant.failed)] f.id)
             refusals? (accumulate [ok true _ f (ipairs mutant.failed)]
                         (and ok (= f.path :post.refusals)))]
-        (report (and (< 0 (length caught)) refusals?)
+        (table.sort caught)
+        (report (and refusals?
+                     (= (table.concat caught ",")
+                        (table.concat [:steering/steered-execute-forgives-refusal
+                                       :steering/steered-poll-forgives-refusal
+                                       :steering/steered-refusal-counts-from-zero] ",")))
                 (.. "negative control [" backend.name "]: turn mutant ("
                     row.why ") caught by " (table.concat caught ", ")))))))
 
 (fn explore [subject read]
   (differential.explore subject {:text (read TURN) :filename TURN}
                         (space.initials LIMITS CHOICES) (space.inputs)))
+
+(fn replay-emitter []
+  (let [mutated (differential.emitted-backend :mutated-emitter {:<= :<})
+        r (explore mutated runner.read-file)
+        m r.mismatch]
+    (report (and m (= m.path "enabled[1]") (= m.action :refuse-cap) m.at m.pre)
+            (.. "negative control: emitter <= emitted as < is reported by the differential"
+                (if m (.. " at " m.path ", " m.at) " (silent)")))
+    (when m (print m.report))))
 
 (fn run-differential []
   (let [compiled runner.backends.compiled
@@ -128,13 +142,7 @@
                            turn.states (length (space.inputs)) turn.transitions
                            turn.rejections (table.concat LIMITS ",")))
     ;; (a) A mutation of the emitted code alone: the differential reports it.
-    (let [mutated (differential.emitted-backend :mutated-emitter {:<= :<})
-          r (explore mutated runner.read-file)
-          m r.mismatch]
-      (report (and m m.at m.pre)
-              (.. "negative control: emitter <= emitted as < is reported by the differential"
-                  (if m (.. " at " m.path ", " m.at) " (silent)")))
-      (when m (print m.report)))
+    (replay-emitter)
     ;; (b) A shared source defect: the backends agree, the fixtures do not.
     (let [(read row) (turn-mutant)
           corpus (differential.corpus compiled {: read})
@@ -143,12 +151,13 @@
               (.. "negative control: turn mutant (" row.why
                   ") is invisible to the differential; the fixtures catch it above")))))
 
-(let [{: backends : files} (parse-args arg)
-      full? (= 0 (length files))]
-  (each [_ name (ipairs backends)]
-    (run-backend (. runner.backends name) (if full? nil files) full?))
-  (when (and full? (= 2 (length backends)))
-    (run-differential)))
+(if (= (. arg 1) :--replay-emitter) (replay-emitter)
+    (let [{: backends : files} (parse-args arg)
+          full? (= 0 (length files))]
+      (each [_ name (ipairs backends)]
+        (run-backend (. runner.backends name) (if full? nil files) full?))
+      (when (and full? (= 2 (length backends)))
+        (run-differential))))
 
 (print (.. "machine fixtures: " failures " failed"))
 (os.exit (if (= failures 0) 0 1))

@@ -13,10 +13,9 @@
 ;;       result = {:state table} or {:raised message}
 ;;    :transition (fn [handle state input] result)
 ;;       result = {:enabled names} or {:enabled-raised message}, plus
-;;                {:successor table} or {:raised message}}
+;;                {:successor table :action name} or {:raised message}}
 ;; A backend may add to an :initial or :transition result:
 ;;   :at "<file>:<line>"  the source of the action (or init) that decided it;
-;;   :action name         the action step selected;
 ;;   :disabled? true      no action was enabled: step rejected the input;
 ;;   :malformed why       the arguments lie outside the declared types.
 ;; A failure's :kind is :mismatch, or :malformed when the fixture itself is
@@ -24,7 +23,7 @@
 ;; compile, or data the backend reports outside the declared types. A disabled
 ;; step (no action enabled) is a valid rejection, not a malformed fixture.
 ;; The runner owns the caller's tables: it passes fresh copies of the
-;; fixture's pre-state and input, then checks they are unchanged.
+;; fixture's init arguments, pre-state and input, then checks they are unchanged.
 ;; M.backends.compiled compiles each module through the defmachine macro, as
 ;; require does; M.backends.interpreter evaluates the elaborated IR directly
 ;; (spec/machines/interpreter.fnl, #731). Fixtures do not change.
@@ -193,6 +192,8 @@
                     (let [(p e a) (M.first-difference :enabled c.enabled
                                                       r.enabled)]
                       (when p [p e a])))
+                (when (and r.successor (not= r.action (. c.enabled 1)))
+                  [:action (. c.enabled 1) r.action])
                 (check-outcome c r.successor r.raised)
                 (when (and r.successor
                            (or (rawequal r.successor pre)
@@ -227,8 +228,10 @@
                                prepared.diagnostic]
                               nil :malformed)
                       (= :init (M.kind-of c))
-                      (let [r (backend.initial prepared.machine c.init)]
-                        (values (check-outcome c r.state r.raised) r))
+                      (let [args (copy c.init)
+                            r (backend.initial prepared.machine args)
+                            (p e a) (M.first-difference :init c.init args)]
+                        (values (if p [p e a] (check-outcome c r.state r.raised)) r))
                       (run-transition backend prepared.machine c))))))))
 
 (fn M.report [f]
@@ -370,10 +373,10 @@
                  :transition (fn [m state input]
                                (let [r (outcome :enabled :enabled-raised
                                                 m.enabled state input)
-                                     s (outcome :successor :raised m.step state
-                                                input)]
-                                 (set r.successor s.successor)
-                                 (set r.raised s.raised)
+                                     (ok value action) (pcall m.step-with-action state input)]
+                                 (if ok (do (set r.successor value)
+                                            (set r.action action))
+                                     (set r.raised (tostring value)))
                                  r))}
       :interpreter (. (require :spec.machines.interpreter) :backend)})
 

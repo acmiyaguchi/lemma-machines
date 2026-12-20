@@ -84,7 +84,7 @@
               dispatch [(sym :if)]]
           (each [_ a (ipairs m.actions)]
             (table.insert dispatch (guard a))
-            (table.insert dispatch (successor a)))
+            (table.insert dispatch (list (sym :values) (successor a) a.name)))
           (table.insert dispatch
                         (list (sym :error)
                               (list (sym "..")
@@ -110,7 +110,9 @@
           (list (sym :let) (sequence (table.unpack bindings))
                 {:name m.name
                  :initial initial
-                 :step step
+                 :step-with-action step
+                 :step (list (sym :fn) (sequence state input)
+                             (list (sym :pick-values) 1 (list step state input)))
                  :enabled enabled
                  :actions (sequence (table.unpack (icollect [_ a (ipairs m.actions)]
                                                     a.name)))}))))))
