@@ -99,7 +99,6 @@ The open [issues](https://github.com/acmiyaguchi/lemma-machines/issues) form a r
 3. Specify a portable IR and trace format ([#3](https://github.com/acmiyaguchi/lemma-machines/issues/3)).
 4. Build on it: native exploration with shortest witnesses ([#5](https://github.com/acmiyaguchi/lemma-machines/issues/5)) and a Hy frontend experiment ([#6](https://github.com/acmiyaguchi/lemma-machines/issues/6)).
 
-
 ## Origin and scope
 
 Seeded from [fen at f178cbff](https://github.com/acmiyaguchi/fen/tree/f178cbff62e47bb05a7081be3b78a2abf03700eb) under the [MIT license](LICENSE).
