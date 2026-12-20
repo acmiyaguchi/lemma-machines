@@ -67,6 +67,10 @@ Packaging is private: there is no published rock.
 Use `nix develop -c make explore` for native breadth-first search and `nix develop -c make tlc` for TLC reachability, induction and mutant replay.
 Run `nix develop -c make counts` to compare the native state counts with a fixed point computed in Quint.
 
+Use `VALIDATE=1 nix develop -c make explore` to compare every reachable query with compiled Lua.
+Run `nix develop -c make correspondence` for the counter's Quint and TLC relations and `make proofs` for the separate Lean experiments.
+The [preservation contract](docs/preservation.md) explains coverage, mutation controls and the gap between the stack compiler theorem and production code.
+
 Read the [language reference](docs/machine-language.md) to write a machine and the [theory note](docs/machine-theory.md) to understand what the checks establish.
 A proof about a generated model depends on the stated domain and does not verify the compiler.
 Both execution paths can agree on an incorrect policy.
