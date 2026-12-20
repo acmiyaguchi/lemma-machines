@@ -3,3 +3,4 @@ result-*
 .DS_Store
 .quint/
 _apalache-out/
+.claude/worktrees/
