@@ -1,0 +1,3 @@
+# from<TAB>to<TAB>expect<TAB>description
+# Negative invariant control for the shape regressions (issue #1): the model must report this violation.
+(< state.n 3)	(<= state.n 3)	inv_n_in_range	tick also fires at three, overshooting the range

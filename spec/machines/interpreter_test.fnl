@@ -154,7 +154,7 @@
                 (fn []
                   (let [r (differential.corpus compiled)]
                     (assert.is_nil r.mismatch (?. r.mismatch :report))
-                    (assert.are.equal 6 r.machines)
+                    (assert.are.equal 10 r.machines)
                     (assert.is_true (< 300 r.transitions))
                     (assert.is_true (< 10 r.inits)))))
             (it "agrees on the bounded turn exploration"

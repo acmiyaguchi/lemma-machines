@@ -1,0 +1,3 @@
+# from<TAB>to<TAB>expect<TAB>description
+# Negative invariant control: a model with a zero-parameter init must still report this violation.
+(< state.n (cap))	(<= state.n (cap))	inv_n_in_range	tick also fires at the cap, overshooting the range

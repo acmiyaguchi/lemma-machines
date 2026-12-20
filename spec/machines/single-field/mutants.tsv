@@ -1,0 +1,3 @@
+# from<TAB>to<TAB>expect<TAB>description
+# Negative invariant control: a single-field model must still report this violation.
+(<= (+ state.level input.by) 3)	(<= (+ state.level input.by) 4)	inv_level_in_range	raise accepts a sum of four, overshooting the range

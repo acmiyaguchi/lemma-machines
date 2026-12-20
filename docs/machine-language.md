@@ -118,11 +118,13 @@ Line numbers follow the checked-in source; the test derives them from the file, 
 nix develop -c make check-machines MACHINES=spec/machines/tutorial
 ```
 
-This generates a Quint model from the machine and [`domain.fnl`](../spec/machines/tutorial/domain.fnl), simulates it, proves the invariants with Apalache and runs the three mutants.
+This generates a Quint model from the machine and [`domain.fnl`](../spec/machines/tutorial/domain.fnl), simulates it, proves the invariants with Apalache, checks the model against the tutorial's [fixture cases](#fixtures) and runs the three mutants.
 Expected output ends with:
 
 ```text
 ok   spec/machines/tutorial: Apalache obligations of the generated model
+ok   spec/machines/tutorial: 14 fixture cases agree with the generated model
+ok   spec/machines/tutorial: negative control: a negated fixture case is reported violated
 ok   spec/machines/tutorial: mutant 1 (add-below also accepts the exact remaining room, overlapping add-to-limit) -> deterministic violated
 ok   spec/machines/tutorial: mutant 2 (add-to-limit overshoots instead of clamping to the limit) -> inv_count_in_range violated
 ok   spec/machines/tutorial: mutant 3 (reset omits the note, so the old note is preserved) -> inv_note_only_when_stopped violated
@@ -222,8 +224,9 @@ Ordering comparisons and arithmetic reject options; unwrap them with `default` f
 The record must set every non-option state field.
 An omitted option field starts absent.
 `init` cannot read `state` or `input`.
-A machine with no parameters, `(init [] ...)`, compiles and runs, but its generated Quint model does not typecheck: Quint rejects the zero-argument `initOk()` and `initial()` calls with `QNT000`.
-Until the adapter handles that case, give a machine you model-check at least one parameter, with a one-value domain if it needs none, as the tutorial's `limit` does.
+A machine with no parameters, `(init [] ...)`, is called as `(m.initial)`.
+Its generated model defines `initOk` and `initial` as values and has no parameter domain, since Quint rejects an empty parameter list; a helper with no parameters becomes a value the same way.
+[`nullary-init`](../spec/machines/nullary-init/machine.fnl) and [`nullary-single`](../spec/machines/nullary-single/machine.fnl) are checked examples.
 `initial` checks each `requires` form in order with `assert` and raises `<name>: init requirement <k> failed` for the first false one.
 It does not check parameter types.
 
@@ -332,8 +335,6 @@ These are not part of the language today:
 - reading the input tag in a guard, or reading another input kind's fields;
 - explicit outputs, effects, nondeterministic choice or composition of machines;
 - run-time checks of input types, state types or invariants;
-- model checking a machine whose `init` has no parameters (see [initialization](#initialization));
-- model checking a machine with a single state field: the generated `STATES` set maps a one-element tuple pattern that Quint does not parse (`QNT000`), so add a second field;
 - names that do not translate to Quint (after `-` becomes `_`, `?` becomes `_p` and `!` becomes `_x`, a name must be a letter followed by letters, digits and `_`), two names that translate to the same Quint name, and strings containing `"`, `\` or a newline in the model.
 
 The [theory note](machine-theory.md#proposed-extensions) sketches possible extensions; none of them ship.
@@ -363,7 +364,7 @@ fennel scripts/machines/gen.fnl spec/machines/<name>/machine.fnl spec/machines/<
 
 `make check-machines` runs the Busted tests and [fixtures](#fixtures) before checking generated models.
 Its model step discovers every `spec/machines/*/machine.fnl` unless `MACHINES` is set, and fails a machine without `domain.fnl`.
-For each machine it generates a model, simulates every invariant, proves the invariants inductive and bounded with Apalache, and checks each mutant.
+For each machine it generates a model, simulates every invariant, proves the invariants inductive and bounded with Apalache, checks the model against the machine's fixture cases and checks each mutant.
 It needs `quint` and `apalache-mc` from `nix develop`, and is not part of `make check`.
 Generated models are temporary and never checked in.
 
@@ -430,7 +431,7 @@ The cases are Fennel data, readable without running anything.
 | Path | Contents |
 | --- | --- |
 | `cases/*.fnl` | The corpus, one file per topic: initialization, updates, options, guards (disabled and overlapping), terminal states, numeric boundaries, steering reset and invalid source. |
-| `machines/*.fnl` | Small shared fixture machines; cases may also use `spec/machines/tutorial/machine.fnl` and `spec/machines/turn/machine.fnl`. |
+| `machines/*.fnl` | Small shared fixture machines; cases may also use any `spec/machines/<name>/machine.fnl`, such as the tutorial, the turn policy and the Quint shape regressions (`shape-control`, `nullary-init`, `single-field`, `nullary-single`). |
 | `negative/corrupted.fnl` | A deliberately wrong expectation that must fail. |
 | `runner.fnl` | The runner and its backends. |
 | `fixtures_test.fnl` | Busted tests of the corpus and the negative controls. |
@@ -455,9 +456,13 @@ Every initialization and transition case sets `:quint-domain?`.
 It is `true` when the generated Quint model's `initial`, `accepts` and `successor` can express the case and must agree with it.
 The machine must translate to Quint, every value must have its declared type, and every integer, including intermediate sums, must lie inside the machine's `domain.fnl` bounds where it has one.
 Inside those bounds Lua and Quint integers coincide; that is what an agreed numeric boundary means.
-A case set to `false` gives a `:why`, such as integer wraparound, a float input, undeclared fields or a zero-parameter `init`.
+A case set to `false` gives a `:why`, such as integer wraparound, a float input or undeclared fields.
 Model results do not cover those cases.
 The runner does not run Quint.
+`make models` does: for a machine with a `domain.fnl`, every non-pending case with `:quint-domain? true` and a `:machine` path to it becomes a claim about the generated model's pure definitions, written with [`quint.expectation`](../src/lemma-machines/quint.fnl).
+An initialization claims `initOk` and `initial`, or `not(initOk)` for a case that raises.
+A transition claims each listed action's guard, `enabledCount`, `actionOf` and `successor`; a rejection claims no enabled action.
+All claims must hold, and the first one negated must be reported violated, so the check cannot pass vacuously.
 
 To add a case, read the relevant section of this page, write the expected result by hand and run:
 

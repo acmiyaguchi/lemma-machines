@@ -61,7 +61,7 @@ Packaging is private: there is no published rock.
 | Command | Scope |
 | --- | --- |
 | `nix develop -c make check` | Busted tests, handwritten expectations, compiled versus interpreted behavior, negative controls and the external consumer test |
-| `nix develop -c make models` | Generate temporary Quint models, simulate, run Apalache checks and exercise source mutations |
+| `nix develop -c make models` | Generate temporary Quint models, simulate, run Apalache checks, check the models against the handwritten fixtures and exercise source mutations |
 | `nix develop -c make check-machines` | Both suites |
 
 Read the [language reference](docs/machine-language.md) to write a machine and the [theory note](docs/machine-theory.md) to understand what the checks establish.
@@ -108,6 +108,6 @@ The turn example preserves the original policy as a regression workload.
 Application-specific conformance against fen's production agent, its handwritten Quint policy and hot reload remain in fen.
 No fen checkout is required.
 
-Current limitations include zero-parameter initializers and single-field states in the Quint adapter, and differences between Lua integer overflow and mathematical integers.
+Current limitations include differences between Lua integer overflow and mathematical integers, and the closed set of types and operations listed under [Unsupported](docs/machine-language.md#unsupported).
 Use trusted machine sources and domain files.
 See the [issue tracker](https://github.com/acmiyaguchi/lemma-machines/issues) for the research plan.

@@ -7,6 +7,9 @@
 ;;   1. generate model.qnt, checks.tsv and verify.tsv into a temporary dir;
 ;;   2. simulate with scripts/spec/check.fnl (every invariant must hold);
 ;;   3. prove with scripts/spec/verify.fnl (induction and a bounded run);
+;;   3b. check the model's pure definitions against every fixture case of the
+;;      machine marked :quint-domain? true (spec/machines/fixtures/cases), and
+;;      require a negated case to be reported violated;
 ;;   4. apply each mutant to the machine source, regenerate, and require the
 ;;      named invariant to be violated, or no invariant to be violated when
 ;;      the row says `survives` (an independent reference must catch it).
@@ -22,6 +25,7 @@
 (local {: env : q} proc)
 (local ir (require :lemma-machines.ir))
 (local quint (require :lemma-machines.quint))
+(local runner (require :spec.machines.fixtures.runner))
 
 (local QUINT (env :QUINT :quint))
 (local SAMPLES (env :MACHINES_MUTANT_SAMPLES :2000))
@@ -95,8 +99,47 @@
                 (and (string.find out "%[ok%]") (string.find out "exit=0$")) :holds
                 :error) out)))
 
+(fn fixture-cases [source]
+  "The handwritten fixture cases the generated model must agree with."
+  (let [out []]
+    (each [_ file (ipairs (runner.corpus))]
+      (each [_ c (ipairs (runner.load file))]
+        (when (and (= c.machine source) c.quint-domain? (not c.pending))
+          (table.insert out c))))
+    out))
+
+(fn constant-invariant [model invariant]
+  "Run a state-independent invariant of the conform module: one short sample
+   is enough. Returns :violated, :holds or :error with output."
+  (let [out (proc.output (.. (q QUINT) " run --main=conform --invariant="
+                             (q invariant)
+                             " --max-samples=1 --max-steps=1 " (q model)
+                             " 2>&1; echo \"exit=$?\""))]
+    (values (if (string.find out "%[violation%]") :violated
+                (and (string.find out "%[ok%]") (string.find out "exit=0$")) :holds
+                :error) out)))
+
+(fn check-conformance [dir m source out]
+  (let [cases (fixture-cases source)]
+    (when (< 0 (length cases))
+      (let [model (.. out :/conform.qnt)]
+        (write model (quint.conformance m cases))
+        (each [_ [inv want what] (ipairs [[:conformance
+                                           :holds
+                                           (.. (length cases)
+                                               " fixture cases agree with the generated model")]
+                                          [:conformanceNegative
+                                           :violated
+                                           "negative control: a negated fixture case is reported violated"]])]
+          (let [(got output) (constant-invariant model inv)]
+            (report (= got want)
+                    (.. dir ": " what
+                        (if (= got want) ""
+                            (.. "; got " got "\n" (proc.tail output 8)))))))))))
+
 (fn check-dir [dir]
-  (let [source (.. dir :/machine.fnl)
+  (let [dir (string.gsub dir "/+$" "")
+        source (.. dir :/machine.fnl)
         text (or (proc.read source) (error (.. "cannot read " source) 0))
         domains (fennel.dofile (.. dir :/domain.fnl))
         steps (tostring (or domains.steps 10))
@@ -111,6 +154,7 @@
     (when (not= (env :MACHINES_VERIFY :1) :0)
       (report (proc.ok? (.. "fennel scripts/spec/verify.fnl " (q out)))
               (.. dir ": Apalache obligations of the generated model")))
+    (check-conformance dir m source out)
     (each [k row (ipairs (mutants dir))]
       (let [mdir (.. work :/mutant k)
             (ok err) (pcall #(generate (elaborate (replace-once text row.from

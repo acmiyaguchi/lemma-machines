@@ -80,7 +80,6 @@
   (input :tick {})
   (init [] {:n 0})
   (action tick :tick true {:n (+ state.n 1)}))"
-          :quint-domain? false
-          :why "a zero-parameter init compiles and runs, but its generated model does not typecheck (QNT000)"
+          :quint-domain? true
           :init []
           :post {:n 0}}]}
