@@ -30,6 +30,9 @@ stdenvNoCC.mkDerivation rec {
       --set APALACHE_JAR $out/lib/apalache.jar \
       --prefix PATH : ${lib.makeBinPath [ jre_headless ]} \
       --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath [ stdenv.cc.cc.lib ]}
+    # The pinned assembly includes the TLC command-line entry point.
+    makeWrapper ${jre_headless}/bin/java $out/bin/tlc \
+      --add-flags "-XX:+UseParallelGC -Xmx1g -cp $out/lib/apalache.jar tlc2.TLC"
     runHook postInstall
   '';
 

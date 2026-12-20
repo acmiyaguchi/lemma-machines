@@ -35,3 +35,14 @@ install:
 uninstall:
 	for f in $(INSTALL_FNL); do rm -f $(LUA_SHARE)/lemma-machines/$$f.fnl; done
 	-rmdir $(LUA_SHARE)/lemma-machines
+
+.PHONY: explore tlc counts
+MACHINE ?= spec/machines/tutorial
+explore:
+	fennel scripts/machines/explore.fnl $(MACHINE) $(MUTANT)
+
+tlc:
+	fennel scripts/machines/tlc.fnl $(MACHINES)
+
+counts:
+	fennel scripts/machines/counts.fnl $(MACHINES)

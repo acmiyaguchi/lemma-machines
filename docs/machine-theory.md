@@ -196,7 +196,10 @@ Agree on an overhead budget before measuring.
 Report time per committed step, allocations, peak memory, resume counts, blocked work and cancellation latency with tracing disabled.
 Record the Lua version, hardware, workload and variation across runs.
 
-## Possible additional verification backends
+## Verification backends and extensions
+
+The [sequential TLA+ backend](tlc.md) checks safety and determinism and replays choices through both execution paths.
+The following extensions concern the broader model with outputs and scheduling.
 
 - **TLA+.** Generate Init and a disjunction of actions with explicit frame conditions.
   Represent output occurrences so repeated identical outputs remain distinguishable from stuttering.

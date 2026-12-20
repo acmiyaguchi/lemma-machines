@@ -1,7 +1,7 @@
 # Lemma Machines
 
 Write a sequential state machine in Fennel, run it as ordinary compiled code and check a finite model of its decisions in Quint.
-The same checked intermediate representation (IR) also runs through a small reference interpreter.
+The same checked intermediate representation (IR) drives the reference interpreter, [native exploration](docs/exploration.md) and [TLA+ generation for TLC](docs/tlc.md).
 
 This is an experimental library.
 The Fennel compiler produces Lua and the generated step has no solver dependency.
@@ -64,6 +64,9 @@ Packaging is private: there is no published rock.
 | `nix develop -c make models` | Generate temporary Quint models, simulate, run Apalache checks, check the models against the handwritten fixtures and exercise source mutations |
 | `nix develop -c make check-machines` | Both suites |
 
+Use `nix develop -c make explore` for native breadth-first search and `nix develop -c make tlc` for TLC reachability, induction and mutant replay.
+Run `nix develop -c make counts` to compare the native state counts with a fixed point computed in Quint.
+
 Read the [language reference](docs/machine-language.md) to write a machine and the [theory note](docs/machine-theory.md) to understand what the checks establish.
 A proof about a generated model depends on the stated domain and does not verify the compiler.
 Both execution paths can agree on an incorrect policy.
@@ -73,18 +76,18 @@ The [steering contract](docs/steering-contract.md) shows that one short transiti
 ## How it fits together
 
 ```text
-machine.fnl ──defmachine──▶ ir.fnl (elaborate and check) ──▶ normalized IR
-                                                             │
-        ┌────────────────────────────────────────────────────┼─────────────────────────┐
-        ▼                                                    ▼                         ▼
-  fennel.fnl → Lua 5.4                          interpreter.fnl (spec only)    quint.fnl + domain.fnl
-  initial / enabled / step                      differential replay            simulation, Apalache proofs
+machine.fnl → defmachine → ir.fnl → checked IR
+                                    ├─ fennel.fnl → Lua 5.4
+                                    ├─ interpreter.fnl → replay and native search
+                                    ├─ quint.fnl → simulation and Apalache
+                                    ├─ tla.fnl → TLC
+                                    └─ wire.fnl → versioned s-expressions
 ```
 
 | Path | Contents |
 | --- | --- |
-| [`src/lemma-machines/`](src/lemma-machines) | The library: elaborator, Fennel emitter, macros and Quint adapter |
-| [`spec/machines/`](spec/machines) | Reference interpreter, differential replay, fixture corpus and the tutorial and turn machines |
+| [`src/lemma-machines/`](src/lemma-machines) | Elaborator, Fennel emitter, macros, wire codec, domain builder, Quint and TLA+ adapters |
+| [`spec/machines/`](spec/machines) | Reference interpreter, native search, differential replay, fixture corpus and the tutorial and turn machines |
 | [`scripts/`](scripts) | Fixture runner, model generation and solver drivers |
 | [`tests/`](tests) | Elaborator unit tests |
 | [`docs/`](docs) | Language reference and theory note |
@@ -93,12 +96,9 @@ Contributors and coding agents should read [AGENTS.md](AGENTS.md).
 
 ## Direction
 
-The open [issues](https://github.com/acmiyaguchi/lemma-machines/issues) form a rough sequence.
-
-1. Make the current evidence trustworthy: fix the Quint shapes ([#1](https://github.com/acmiyaguchi/lemma-machines/issues/1)), compare enabled actions and failure classes during replay ([#2](https://github.com/acmiyaguchi/lemma-machines/issues/2)) and test an independent property against the steering defect ([#4](https://github.com/acmiyaguchi/lemma-machines/issues/4)).
-2. Decide the model checker: prototype a TLA+ backend checked exhaustively with TLC ([#8](https://github.com/acmiyaguchi/lemma-machines/issues/8)).
-3. Specify a portable IR and trace format ([#3](https://github.com/acmiyaguchi/lemma-machines/issues/3)).
-4. Build on it: native exploration with shortest witnesses ([#5](https://github.com/acmiyaguchi/lemma-machines/issues/5)) and a Hy frontend experiment ([#6](https://github.com/acmiyaguchi/lemma-machines/issues/6)).
+[M0](https://github.com/acmiyaguchi/lemma-machines/milestone/6) brings together replay, the [portable IR and trace proposal](docs/portable-ir.md), native search and the two model checkers.
+[M1](https://github.com/acmiyaguchi/lemma-machines/milestone/1) applies them to N-Queens.
+The [remaining milestones](https://github.com/acmiyaguchi/lemma-machines/milestones) cover two-phase commit, Klotski, Paxos and portability.
 
 ## Origin and scope
 
@@ -108,8 +108,8 @@ The turn example preserves the original policy as a regression workload.
 Application-specific conformance against fen's production agent, its handwritten Quint policy and hot reload remain in fen.
 No fen checkout is required.
 
-Current limitations include differences between Lua integer overflow and mathematical integers, and the closed set of types and operations listed under [Unsupported](docs/machine-language.md#unsupported).
+The adapters assume trusted finite domains and arithmetic within backend limits.
+Lua integer overflow differs from mathematical integers.
+See [Unsupported](docs/machine-language.md#unsupported) for language limits and [TLC measurements](docs/tlc.md#measurements) for explicit search limits.
 Use trusted machine sources and domain files.
 See the [issue tracker](https://github.com/acmiyaguchi/lemma-machines/issues) for the research plan.
-
-The [portable IR and trace proposal](docs/portable-ir.md) includes a Fennel reader and writer for trusted v1 data. Run `nix develop -c make check` for round-trip and replay tests.
