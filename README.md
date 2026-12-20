@@ -60,7 +60,7 @@ Packaging is private: there is no published rock.
 
 | Command | Scope |
 | --- | --- |
-| `nix develop -c make check` | Busted tests, handwritten expectations, compiled versus interpreted behavior, negative controls and the external consumer test |
+| `nix develop -c make check` | Busted tests, handwritten expectations, compiled versus interpreted behavior, negative controls, the external consumer test and the four offline examples |
 | `nix develop -c make models` | Generate temporary Quint models, simulate, run Apalache checks, check the models against the handwritten fixtures and exercise source mutations |
 | `nix develop -c make check-machines` | Both suites |
 
@@ -94,11 +94,20 @@ machine.fnl → defmachine → ir.fnl → checked IR
 
 Contributors and coding agents should read [AGENTS.md](AGENTS.md).
 
-## Direction
+## Examples and verification milestones
 
 [M0](https://github.com/acmiyaguchi/lemma-machines/milestone/6) brings together replay, the [portable IR and trace proposal](docs/portable-ir.md), native search and the two model checkers.
-[M1](https://github.com/acmiyaguchi/lemma-machines/milestone/1) applies them to N-Queens.
-The [remaining milestones](https://github.com/acmiyaguchi/lemma-machines/milestones) cover two-phase commit, Klotski, Paxos and portability.
+The [four runnable examples](examples/README.md) check the following results.
+
+| Milestone | Local result | Pinned TLC comparison |
+|---|---|---|
+| [M1 · N-Queens](examples/queens.fnl) | 92 distinct eight-queen solutions | Exact solutions at N=4 |
+| [M2 · Two-phase commit](examples/commit.fnl) | 56 states and a stalled coordinator witness | All 12 participant pairs |
+| [M3 · Klotski](examples/klotski.fnl) | Shortest path of 116 one-cell moves | Legal successor sets at four positions |
+| [M4 · Single-decree Paxos](examples/paxos.fnl) | Agreement in 3,921 states | All 169 vote and choice projections |
+
+Run `nix develop -c make examples` locally or `nix develop -c make examples-tlc` to fetch and check the pinned upstream models.
+Each example also introduces one defect and replays its counterexample through the compiled machine and independent interpreter.
 
 ## Origin and scope
 

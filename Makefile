@@ -8,7 +8,7 @@ LUA_SHARE = $(DESTDIR)$(PREFIX)/share/lua/$(LUA_VERSION)
 INSTALL_FNL = macros ir fennel
 
 .PHONY: check test check-machine-fixtures check-package check-machines models demo install uninstall
-check: test check-machine-fixtures check-package
+check: test check-machine-fixtures check-package examples
 
 test:
 	busted --loaders=lua,fennel --helper=scripts/busted-helper.lua --pattern=_test $(TESTS)
@@ -46,3 +46,10 @@ tlc:
 
 counts:
 	fennel scripts/machines/counts.fnl $(MACHINES)
+
+.PHONY: examples examples-tlc
+examples:
+	fennel examples/run.fnl $(EXAMPLE)
+
+examples-tlc:
+	sh examples/reference/check.sh
