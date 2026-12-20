@@ -53,3 +53,11 @@ examples:
 
 examples-tlc:
 	sh examples/reference/check.sh
+
+.PHONY: portable portable-models
+portable:
+	cd portable && uv run --locked python -m unittest -v
+	cd portable && uv run --locked python conformance.py $(CASE)
+
+portable-models:
+	sh portable/models.sh

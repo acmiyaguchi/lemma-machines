@@ -96,7 +96,7 @@ Contributors and coding agents should read [AGENTS.md](AGENTS.md).
 
 ## Examples and verification milestones
 
-[M0](https://github.com/acmiyaguchi/lemma-machines/milestone/6) brings together replay, the [portable IR and trace proposal](docs/portable-ir.md), native search and the two model checkers.
+[M0](https://github.com/acmiyaguchi/lemma-machines/milestone/6) brings together replay, the [portable IR and trace format](docs/portable-ir.md), native search and the two model checkers.
 The [four runnable examples](examples/README.md) check the following results.
 
 | Milestone | Local result | Pinned TLC comparison |
@@ -109,6 +109,13 @@ The [four runnable examples](examples/README.md) check the following results.
 Run `nix develop -c make examples` locally or `nix develop -c make examples-tlc` to fetch and check the pinned upstream models.
 Each example also introduces one defect and replays its counterexample through the compiled machine and independent interpreter.
 
+## M5 · Cross-language machine semantics
+
+The [Hy project](portable/README.md) uses uv and Python 3.15 or newer.
+Run `nix develop -c make portable` with uv installed to replay counter, steering and boundary cases and compare exact N-Queens solutions across both frontends and both runtimes.
+Run `nix develop -c make portable-models` for the Hy counter model checks and pinned N=4 TLC comparison.
+The [standalone commands](portable/README.md#python-alone) run without Lua, Fennel or a solver.
+
 ## Origin and scope
 
 Seeded from [fen at f178cbff](https://github.com/acmiyaguchi/fen/tree/f178cbff62e47bb05a7081be3b78a2abf03700eb) under the [MIT license](LICENSE).
@@ -118,7 +125,7 @@ Application-specific conformance against fen's production agent, its handwritten
 No fen checkout is required.
 
 The adapters assume trusted finite domains and arithmetic within backend limits.
-Lua integer overflow differs from mathematical integers.
+The default Lua backend wraps integer overflow while the portable adapters check signed 64-bit arithmetic.
 See [Unsupported](docs/machine-language.md#unsupported) for language limits and [TLC measurements](docs/tlc.md#measurements) for explicit search limits.
 Use trusted machine sources and domain files.
 See the [issue tracker](https://github.com/acmiyaguchi/lemma-machines/issues) for the research plan.
