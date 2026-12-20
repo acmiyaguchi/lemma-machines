@@ -61,3 +61,8 @@ portable:
 
 portable-models:
 	sh portable/models.sh
+
+.PHONY: correspondence
+correspondence:
+	set -e; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	  fennel scripts/machines/correspondence.fnl "$$work"
