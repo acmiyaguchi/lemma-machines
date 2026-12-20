@@ -1,6 +1,6 @@
 # Lemma Machines
 
-Lemma Machines explores how Lisp programmers can write executable policies in their own dialect and formally verify properties of those policies from the same source.
+Lemma Machines explores how programmers can write executable policies in their host language and formally verify properties of those policies from the same source.
 
 Write a sequential state machine with `defmachine` in [Fennel](spec/machines/tutorial/machine.fnl) or [Hy](portable/README.md).
 The macros accept a restricted set of expressions so the library can derive executable code and verification models from a shared intermediate representation (IR).
@@ -21,7 +21,7 @@ The model checker answers whether any reachable state within a finite domain bre
 The reference interpreter and handwritten fixtures check that the compiled code means what the source says.
 
 A proof about a finite model covers the stated domain.
-[Our central research question](https://github.com/acmiyaguchi/lemma-machines/issues/29) is when that proof also applies to the code that runs in the host application.
+The [preservation checks](docs/preservation.md) compare model decisions with executable behavior under explicit assumptions.
 The [theory note](docs/machine-theory.md) explains what each check establishes.
 
 ## Try it
@@ -135,4 +135,5 @@ The adapters assume trusted finite domains and arithmetic within backend limits.
 The default Lua backend wraps integer overflow while the portable adapters check signed 64-bit arithmetic.
 See [Unsupported](docs/machine-language.md#unsupported) for language limits and [TLC measurements](docs/tlc.md#measurements) for explicit search limits.
 Use trusted machine sources and domain files.
-See the [issue tracker](https://github.com/acmiyaguchi/lemma-machines/issues) for the research plan.
+
+See also the [roadmap](docs/roadmap.md) and [research journal](docs/research-journal.md).

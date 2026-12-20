@@ -3,7 +3,8 @@
 Lemma Machines is an experimental library for sequential state machines written once in Fennel and interpreted several ways.
 A machine compiles to ordinary Lua for production, runs through an independent reference interpreter for differential testing, and generates a finite model for checking.
 Read the [README](README.md) for the purpose, the [language reference](docs/machine-language.md) for shipped behavior and the [theory note](docs/machine-theory.md) for what each check establishes.
-The [issue tracker](https://github.com/acmiyaguchi/lemma-machines/issues) holds the research plan.
+Keep the README focused on purpose and shipped behavior.
+Put priorities in the [roadmap](docs/roadmap.md), dated decisions and findings in the [research journal](docs/research-journal.md), and actionable tasks in the [issue tracker](https://github.com/acmiyaguchi/lemma-machines/issues).
 
 ## Setup and commands
 
