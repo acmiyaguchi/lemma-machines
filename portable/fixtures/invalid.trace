@@ -1,0 +1,1 @@
+(lemma-trace 1 (record ("events" (seq (record ("init" (seq 1)) ("post" (seq (seq true false)))))) ("machine" "capped-counter")))

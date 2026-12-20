@@ -4,3 +4,6 @@ result-*
 .quint/
 _apalache-out/
 .claude/worktrees/
+
+__pycache__/
+.venv/
