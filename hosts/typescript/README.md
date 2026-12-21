@@ -51,6 +51,8 @@ The application owns input validation at external boundaries, I/O, retries and s
 The model assumes no edits between calls.
 
 For a local experiment, replace the source path with a trusted declaration.
+A build names both output files after the source basename, so an unrelated `machine.ts` produces `machine.cjs` and `machine.d.cts`.
+The bundled `counter`, `turn`, `clear` and `probe` declarations keep their example names in the output.
 To inspect the export or use the original [counter](../../examples/counter/machine.ts), run these commands from `hosts/python/` in the same shell.
 
 ```sh
@@ -64,7 +66,14 @@ JS
 ```
 
 The second add selects `add-to-limit` and stops at count `3n` with note `"limit"`.
-The original `ts_counter.py export`, `emit` and `check` commands remain available.
+The original counter entry point is available from `hosts/python/` in the same shell.
+Its `check` command runs the cross-host counter checks and TLC models.
+
+```sh
+PYTHONPATH=.:../typescript:../../conformance uv run --locked python ../typescript/ts_counter.py export > "$work/counter.ir"
+PYTHONPATH=.:../typescript:../../conformance uv run --locked python ../typescript/ts_counter.py emit > "$work/counter.cjs"
+PYTHONPATH=.:../typescript:../../conformance uv run --locked python ../typescript/ts_counter.py check
+```
 
 ## What is captured
 

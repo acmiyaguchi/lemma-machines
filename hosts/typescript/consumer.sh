@@ -6,6 +6,14 @@ trap 'rm -rf "$work"' EXIT
 node=$(command -v node)
 mkdir "$work/build" "$work/run"
 (cd hosts/python && PYTHONPATH=.:../typescript:../../conformance uv run --locked python ../typescript/ts_machine.py build ../../examples/turn/machine.ts "$work/build")
+# A user declaration named machine.ts retains its own basename, even when
+# its parent directory happens to share the name of a bundled example.
+mkdir -p "$work/turn" "$work/custom"
+cp examples/turn/machine.ts "$work/turn/machine.ts"
+(cd hosts/python && PYTHONPATH=.:../typescript:../../conformance uv run --locked python ../typescript/ts_machine.py build "$work/turn/machine.ts" "$work/custom")
+test -f "$work/custom/machine.cjs" && test -f "$work/custom/machine.d.cts"
+test ! -e "$work/custom/turn.cjs" && test ! -e "$work/custom/turn.d.cts"
+echo "Standalone machine.ts keeps its basename"
 cp hosts/typescript/consumer.cts "$work/build/"
 cd "$work/build"
 set -- --strict --target es2022 --module node16 --lib es2022 --pretty false

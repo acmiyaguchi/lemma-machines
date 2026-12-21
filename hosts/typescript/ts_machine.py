@@ -9,7 +9,14 @@ from lemma import codec, schema
 
 HERE = Path(__file__).resolve().parent
 TS = HERE
-COUNTER = HERE.parent.parent / "examples/counter/machine.ts"
+ROOT = HERE.parent.parent
+COUNTER = ROOT / "examples/counter/machine.ts"
+BUNDLED_NAMES = {
+    (ROOT / "examples/counter/machine.ts").resolve(): "counter",
+    (ROOT / "examples/turn/machine.ts").resolve(): "turn",
+    (ROOT / "ir/fixtures/clear/machine.ts").resolve(): "clear",
+    (ROOT / "ir/fixtures/probe/machine.ts").resolve(): "probe",
+}
 
 
 def capture(source):
@@ -94,7 +101,8 @@ def main():
     elif args.command == "emit":
         sys.stdout.write(emit(machine))
     else:
-        build(machine, args.directory / ((args.source.parent.name if args.source.stem == "machine" else args.source.stem) + ".cjs"))
+        basename = BUNDLED_NAMES.get(args.source.resolve(), args.source.stem)
+        build(machine, args.directory / (basename + ".cjs"))
 
 
 if __name__ == "__main__":
