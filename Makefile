@@ -1,4 +1,4 @@
-TESTS ?= tests spec/machines
+TESTS ?= hosts/fennel/tests verification examples/counter examples/turn examples/chord
 
 # Source installation layout: the macro module and its compile-time
 # dependencies, as .fnl sources under the LuaRocks-style Lua module tree.
@@ -8,9 +8,9 @@ LUA_SHARE = $(DESTDIR)$(PREFIX)/share/lua/$(LUA_VERSION)
 LM_DIR = $(LUA_SHARE)/lemma-machines
 INSTALL_FNL = macros ir fennel
 VERIFY_ROOT = $(DESTDIR)$(PREFIX)/libexec/lemma-machines
-VERIFY_FILES = src/lemma-machines/ir.fnl src/lemma-machines/quint.fnl \
-               scripts/lib/proc.fnl scripts/machines/gen.fnl \
-               scripts/spec/check.fnl scripts/spec/verify.fnl
+VERIFY_FILES = hosts/fennel/src/lemma-machines/ir.fnl verification/quint/quint.fnl \
+               verification/lib/proc.fnl verification/machines/gen.fnl \
+               verification/quint/scripts/check.fnl verification/quint/scripts/verify.fnl
 
 .PHONY: check test check-machine-fixtures check-package check-machines models demo install uninstall
 check: test check-machine-fixtures check-package examples
@@ -19,10 +19,10 @@ test:
 	busted --loaders=lua,fennel --helper=scripts/busted-helper.lua --pattern=_test $(TESTS)
 
 check-machine-fixtures:
-	fennel scripts/machines/fixtures.fnl
+	fennel verification/machines/fixtures.fnl
 
 models:
-	fennel scripts/machines/check.fnl $(MACHINES)
+	fennel verification/machines/check.fnl $(MACHINES)
 
 check-machines: check models
 	$(MAKE) check-package-models
@@ -31,18 +31,18 @@ demo:
 	fennel scripts/demo.fnl
 
 check-package:
-	sh scripts/package/consumer-test.sh
-	sh scripts/package/verifier-test.sh --offline
+	sh hosts/fennel/package/consumer-test.sh
+	sh hosts/fennel/package/verifier-test.sh --offline
 
 .PHONY: check-package-models install-verifier uninstall-verifier
 check-package-models:
-	sh scripts/package/verifier-test.sh --models
+	sh hosts/fennel/package/verifier-test.sh --models
 
 install:
 	mkdir -p "$(LM_DIR)"
 	set -e; for f in $(INSTALL_FNL); do \
-	  cp src/lemma-machines/$$f.fnl "$(LM_DIR)/$$f.fnl"; done
-	sed 's/@MODULES@/$(INSTALL_FNL)/' scripts/package/build.mk.in > "$(LM_DIR)/build.mk"
+	  cp hosts/fennel/src/lemma-machines/$$f.fnl "$(LM_DIR)/$$f.fnl"; done
+	sed 's/@MODULES@/$(INSTALL_FNL)/' hosts/fennel/package/build.mk.in > "$(LM_DIR)/build.mk"
 
 uninstall:
 	for f in $(INSTALL_FNL); do rm -f "$(LM_DIR)/$$f.fnl"; done
@@ -55,24 +55,24 @@ install-verifier:
 	  mkdir -p "$(VERIFY_ROOT)/$$(dirname "$$f")"; \
 	  cp "$$f" "$(VERIFY_ROOT)/$$f"; done
 	mkdir -p "$(DESTDIR)$(PREFIX)/bin"
-	install -m 755 scripts/package/lemma-verify "$(DESTDIR)$(PREFIX)/bin/lemma-verify"
+	install -m 755 hosts/fennel/package/lemma-verify "$(DESTDIR)$(PREFIX)/bin/lemma-verify"
 
 uninstall-verifier:
 	rm -f "$(DESTDIR)$(PREFIX)/bin/lemma-verify"
 	for f in $(VERIFY_FILES); do rm -f "$(VERIFY_ROOT)/$$f"; done
-	-cd "$(VERIFY_ROOT)" && rmdir src/lemma-machines src scripts/lib scripts/machines scripts/spec scripts
+	-cd "$(VERIFY_ROOT)" && rmdir hosts/fennel/src/lemma-machines hosts/fennel/src hosts/fennel hosts verification/lib verification/machines verification/quint/scripts verification/quint verification
 	-rmdir "$(VERIFY_ROOT)"
 
 .PHONY: explore tlc counts
-MACHINE ?= spec/machines/tutorial
+MACHINE ?= examples/counter
 explore:
-	fennel scripts/machines/explore.fnl $(MACHINE) $(MUTANT)
+	fennel verification/machines/explore.fnl $(MACHINE) $(MUTANT)
 
 tlc:
-	fennel scripts/machines/tlc.fnl $(MACHINES)
+	fennel verification/machines/tlc.fnl $(MACHINES)
 
 counts:
-	fennel scripts/machines/counts.fnl $(MACHINES)
+	fennel verification/machines/counts.fnl $(MACHINES)
 
 .PHONY: examples examples-tlc chord-alloy
 examples:
@@ -110,7 +110,7 @@ typescript-consumer:
 .PHONY: correspondence
 correspondence:
 	set -e; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
-	  fennel scripts/machines/correspondence.fnl "$$work"
+	  fennel verification/machines/correspondence.fnl "$$work"
 
 .PHONY: proofs
 proofs:

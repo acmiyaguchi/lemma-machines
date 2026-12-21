@@ -1,11 +1,11 @@
 ;; Finite families of ordinary defmachine declarations. Use the compiled step
 ;; for exhaustive search and replay selected actual paths on both backends.
 (local fennel (require :fennel))
-(local interp (require :spec.machines.interpreter))
-(local runner (require :spec.machines.fixtures.runner))
-(local domain (require :lemma-machines.domain))
+(local interp (require :verification.reference.interpreter))
+(local runner (require :verification.fixtures.runner))
+(local domain (require :verification.domains.domain))
 (local wire (require :lemma-machines.wire))
-(local explorer (require :spec.machines.explorer))
+(local explorer (require :verification.exploration.explorer))
 (local M {})
 
 (fn M.machine [name]

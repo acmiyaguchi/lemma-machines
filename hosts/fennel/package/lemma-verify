@@ -1,0 +1,89 @@
+#!/bin/sh
+# Installed with make install-verifier. Only the trusted machine and domain
+# come from the caller. Run the existing generators and checkers in scratch.
+set -eu
+
+usage() {
+  echo "usage: lemma-verify [--out DIR] [--generate-only | --simulate-only] MACHINE.fnl DOMAIN.fnl"
+}
+
+fail() {
+  echo "lemma-verify: $*" >&2
+  exit 2
+}
+
+absolute() {
+  case "$1" in
+    /*) printf '%s\n' "$1" ;;
+    *) printf '%s/%s\n' "$PWD" "$1" ;;
+  esac
+}
+
+mode=all
+out=
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --out)
+      [ "$#" -ge 2 ] && [ -n "$2" ] || fail "--out needs a directory"
+      out=$(absolute "$2")
+      shift 2 ;;
+    --generate-only|--simulate-only)
+      [ "$mode" = all ] || fail "choose only one checking mode"
+      mode=$1
+      shift ;;
+    --help|-h) usage; exit 0 ;;
+    --) shift; break ;;
+    -*) fail "unknown option $1" ;;
+    *) break ;;
+  esac
+done
+[ "$#" -eq 2 ] || { usage >&2; exit 2; }
+machine=$(absolute "$1")
+domain=$(absolute "$2")
+for source in "$machine" "$domain"; do
+  [ -f "$source" ] && [ -r "$source" ] || fail "cannot read $source"
+done
+root=$(CDPATH='' cd "$(dirname "$0")/../libexec/lemma-machines" && pwd -P)
+export FENNEL_PATH="$root/?.fnl;$root/hosts/fennel/src/?.fnl"
+work=$(mktemp -d "$(absolute "${TMPDIR:-/tmp}")/lemma-verify.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+export TMPDIR="$work"
+cd "$work"
+fennel "$root/verification/machines/gen.fnl" "$machine" "$domain" model >&2
+steps=$(awk -F '\t' '$3 == "bounded" { print $4 }' model/verify.tsv)
+[ -s model/model.qnt ] && [ -s model/checks.tsv ] && [ -n "$steps" ] || fail "incomplete model"
+if [ -n "$out" ]; then
+  mkdir -p "$out"
+  cp model/model.qnt model/checks.tsv model/verify.tsv "$out/"
+  echo "Saved model and check manifests in $out"
+fi
+if [ "$mode" = --generate-only ]; then
+  [ -n "$out" ] || cat model/model.qnt
+  echo "simulation: skipped" >&2
+  echo "bounded: skipped" >&2
+  echo "inductive: skipped" >&2
+  exit 0
+fi
+
+# Share the bounded depth with simulation unless explicitly overridden.
+# Keep one Apalache server by default, even on large development hosts.
+export SPEC_STEPS=${SPEC_STEPS:-$steps}
+export SPEC_PROOF_SAMPLES=${SPEC_PROOF_SAMPLES:-2000}
+export SPEC_VERIFY_JOBS=${SPEC_VERIFY_JOBS:-1}
+for n in "$SPEC_STEPS" "$SPEC_PROOF_SAMPLES" "$SPEC_VERIFY_JOBS" "${SPEC_JOBS:-1}" "${SPEC_SHARDS:-1}"; do
+  case "$n" in ''|*[!0-9]*) fail "invalid checking bound $n" ;; esac
+  [ "$n" -gt 0 ] || fail "expected a positive checking bound, got $n"
+done
+echo "simulation: $SPEC_PROOF_SAMPLES samples, up to $SPEC_STEPS steps"
+status=0
+fennel "$root/verification/quint/scripts/check.fnl" model || status=$?
+if [ "$mode" = --simulate-only ] || [ "$status" = 127 ]; then
+  echo "bounded: skipped"
+  echo "inductive: skipped"
+else
+  echo "bounded: up to $steps steps from initialization"
+  echo "inductive: initialization and one-step preservation in the finite domain"
+  fennel "$root/verification/quint/scripts/verify.fnl" model || status=$?
+fi
+exit "$status"
