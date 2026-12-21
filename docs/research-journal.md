@@ -1,5 +1,31 @@
 # Research journal
 
+## 2026-12-21 — Why was induction slow?
+
+The [job runner](../examples/job-runner/machine.fnl) took 53 seconds to prove inductive, against 9 for turn and 2 for the counter.
+The model described typed states as one mapped product of every field's values.
+The job runner has 31,104 combinations, and the time was consistent with Apalache building that set.
+
+Stating the same assumption field by field reduced the check to a base case and one step.
+These are single local runs on a warm server.
+
+| Machine | Product of all fields | Base case | One step |
+| --- | ---: | ---: | ---: |
+| Counter | 2.1 s | 1.2 s | 1.2 s |
+| Turn | 9.1 s | 3.7 s | 4.0 s |
+| Job runner | 52.9 s | 2.6 s | 2.8 s |
+
+Both forms gave the same verdict on the original and on five damaged job runners.
+Four broke the step and one broke the initial state.
+The [last job-runner mutant](../examples/job-runner/mutants.tsv) keeps one such case as a control, and TLC rejects it independently.
+
+Splitting the step did not help.
+Each of the 11 conclusions and 8 named actions took about as long alone as the whole step, so a split would multiply the cost.
+
+We did not add range types.
+Of the job runner's five integers, only the backoff has constant bounds.
+The others are bounded by a parameter, which needs an invariant in any case.
+
 ## 2026-12-21 — Can Chord be an ordinary declaration?
 
 Chord used to join strings into a machine with fields such as `head1`.

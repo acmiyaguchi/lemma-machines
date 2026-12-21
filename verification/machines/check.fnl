@@ -147,9 +147,20 @@
         (if (not ok)
             (report false (.. dir ": mutant " k " did not generate: "
                               (tostring err)))
-            (let [inv (if (= row.expect :survives) :allInvariants row.expect)
+            (let [holds (or (= row.expect :survives) (= row.expect :induction))
+                  inv (if holds :allInvariants row.expect)
                   (got output) (simulate (.. mdir :/model.qnt) inv steps)
-                  want (if (= row.expect :survives) :holds :violated)]
+                  want (if holds :holds :violated)]
+              ;; Its reachable states are safe, but its invariants alone do not
+              ;; show that. This is the negative control for the induction.
+              (when (and (= row.expect :induction) (not= (env :MACHINES_VERIFY :1) :0))
+                (let [text (proc.output (.. "fennel verification/quint/scripts/verify.fnl "
+                                            (q mdir) " 2>&1"))
+                      ok (and (string.find text "inductive: inductiveInv -> counterexample" 1 true)
+                              (string.find text "-> bounded-safe" 1 true))]
+                  (report ok (.. dir ": mutant " k " (" row.why ") -> induction "
+                                 (if ok "finds a counterexample"
+                                     (.. "did not fail alone\n" (proc.tail text 8)))))))
               (report (= got want)
                       (.. dir ": mutant " k " (" row.why ") -> " inv " " got
                           (if (= got want) ""

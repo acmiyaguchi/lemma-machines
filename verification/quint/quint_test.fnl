@@ -47,7 +47,9 @@
                   (let [text (model :shape-control)]
                     (has text "  pure def initOk(start: int): bool = and { (start >= 0) }")
                     (has text "  pure def initial(start: int): State = { n: start, on: true }")
-                    (has text "  pure val STATES: Set[State] = tuples(Set(0, 1, 2, 3), Set(false, true)).map(((x1, x2)) => { n: x1, on: x2 })")
+                    (has text "  pure val S_n: Set[int] = Set(0, 1, 2, 3)")
+                    (has text "  pure val S_on: Set[bool] = Set(false, true)")
+                    (has text "s.n.in(S_n), s.on.in(S_on), last.in(LAST), allInvariants")
                     (has text "  action initWith(start: int): bool = all { initOk(start), s' = initial(start), last' = \"init\" }")
                     (has text "    nondet start = P_start.oneOf()\n    initWith(start)\n"))))
             (it "emits a zero-parameter init and helper as vals"
@@ -64,7 +66,7 @@
                 (fn []
                   (let [text (model :single-field)]
                     (has text "  type State = { level: int }")
-                    (has text "  pure val STATES: Set[State] = Set(0, 1, 2, 3).map(x1 => { level: x1 })")
+                    (has text "  pure val S_level: Set[int] = Set(0, 1, 2, 3)")
                     (lacks text "tuples(")
                     (has text "  pure def initial(start: int): State = { level: start }"))))
             (it "handles both shapes together"
@@ -72,7 +74,7 @@
                   (let [text (model :nullary-single)]
                     (has text "  pure val initOk: bool = true")
                     (has text "  pure val initial: State = { n: 0 }")
-                    (has text "  pure val STATES: Set[State] = Set(0, 1, 2).map(x1 => { n: x1 })")
+                    (has text "  pure val S_n: Set[int] = Set(0, 1, 2)")
                     (has text "  action initWith: bool = all { initOk, s' = initial, last' = \"init\" }")
                     (nullary-calls text)
                     (lacks text "tuples("))))

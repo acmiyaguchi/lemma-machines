@@ -533,10 +533,11 @@ The generated model is checked over a finite domain from `domain.fnl`:
 | `:steps` | integer, default 10 | the simulation and bounded-check depth |
 
 `bool` and enum fields need no entry.
-The model's `INPUTS` is every combination of input field values in the domain, and `STATES` is every combination of state field values.
+The model's `INPUTS` is every combination of input field values in the domain.
+A typed state is any combination of the state field values, which the model keeps as one set per field, such as `S_count`.
 The [native domain builder](exploration.md#search-contract) reports the full state count as a Lua integer when it fits and as exact decimal text otherwise.
-Simulation and the bounded check start from every initial parameter choice and apply inputs from `INPUTS`; state values may leave `STATES` there without failing.
-The inductive check also requires every successor of a state in `STATES` that satisfies the invariants to stay in `STATES`.
+Simulation and the bounded check start from every initial parameter choice and apply inputs from `INPUTS`; state values may leave those sets there without failing.
+The inductive check also requires every successor of a typed state that satisfies the invariants to be typed as well.
 So an integer field needs an invariant that bounds it, as `count-in-range` does for `count`.
 
 ## Unsupported
@@ -562,7 +563,7 @@ Put each machine in its own directory under `examples/<name>/`.
 | --- | --- | --- |
 | `machine.fnl` | yes | One `defmachine` form. |
 | `domain.fnl` | yes, for `check-machines` | The finite check domain. |
-| `mutants.tsv` | no | Tab-separated `from`, `to`, `expect`, `description` rows. `expect` names a generated invariant (`deterministic`, `inv_<name>` with `-` as `_`, `allInvariants`) that must be violated, or `survives`. |
+| `mutants.tsv` | no | Tab-separated `from`, `to`, `expect`, `description` rows. `expect` names a generated invariant (`deterministic`, `inv_<name>` with `-` as `_`, `allInvariants`) that must be violated. `survives` means that no reachable state violates one. `induction` means the same, but the induction must fail. |
 | `*_test.fnl` | recommended | Busted tests of the compiled machine. |
 
 Commands, from cheapest to most thorough:
@@ -688,9 +689,10 @@ The [proof runner](../verification/quint/scripts/verify.fnl) separately checks p
 Set a positive `:steps` in the domain to choose the bounded depth (default 10).
 `SPEC_STEPS` overrides only simulation depth and `SPEC_PROOF_SAMPLES` sets its sample budget.
 The external command starts one Apalache server by default.
-Use `SPEC_VERIFY_PORT` to change its port or `SPEC_VERIFY_JOBS` for additional servers.
+Use `SPEC_VERIFY_JOBS` for additional servers.
 The proof runner starts at most one server per obligation and checks that each local port accepts connections before invoking Quint.
-Choose an unused range of consecutive ports starting at `SPEC_VERIFY_PORT` (default 18822).
+Each run picks a free range of consecutive local ports, so several can run at once.
+Set `SPEC_VERIFY_PORT` to choose the first port yourself.
 Set `QUINT` and `APALACHE` to executable names or absolute paths to select tools.
 
 Skipped checks are explicit.

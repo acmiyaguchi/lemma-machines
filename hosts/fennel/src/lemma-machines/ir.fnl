@@ -202,7 +202,7 @@
                                 ;; Leave overflow to run time, where it is defined.
                                 "+" (let [r (+ a b)] (when (= (< r a) (< b 0)) r))
                                 "-" (let [r (- a b)] (when (= (> r a) (< b 0)) r))))]
-                    (values v (or ta tb)))))))) 
+                    (values v (or ta tb))))))))
 
     (fn constant [x env kind where what]
       (let [v (pick-values 1 (static x env))]

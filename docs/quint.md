@@ -79,11 +79,13 @@ In the generated Quint module, `allInvariants` and `inductiveInv` are `val` defi
 Only `inductiveInv` also reads the action label `last`.
 
 ```text
-inductiveInv(s,last) = s ∈ STATES ∧ last ∈ LAST ∧ allInvariants(s)
+inductiveInv(s,last) = (∀ field f: s.f ∈ S_f) ∧ last ∈ LAST ∧ allInvariants(s)
 ```
 
 The base case checks this at initialization.
 The step case assumes it before a modeled transition and requires it afterward.
+The action `inductiveStart` makes that assumption by choosing a value for each field separately.
+Building the set of all typed states instead made Apalache [enumerate their product](research-journal.md#2026-12-21--why-was-induction-slow).
 This checks closure of the declared state domain as well as the invariants.
 A step counterexample may start at an unreachable state satisfying the hypothesis.
 A timeout, unsupported model or tool error leaves the obligation unresolved.

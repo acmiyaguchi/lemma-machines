@@ -498,29 +498,17 @@
                                   " }"))))))
         (line "  pure val INPUTS: Set[Input] = Set(\n    "
               (table.concat inputs ",\n    ") ")"))
-      (let [cols (icollect [_ f (ipairs m.state)]
-                   (let [spec (ir.state-bound domains.state f.name)
-                         t (if (= f.type.kind :option) f.type.of f.type)
-                         spec (if (= t.kind :str)
-                                  (merged-strings spec
-                                                  (ir.string-literals m f.name))
-                                  spec)]
-                     (.. "Set("
-                         (table.concat (domain-values f.type spec
-                                                      (.. "state field " f.name))
-                                       ", ") ")")))
-            vars (icollect [k f (ipairs m.state)] (.. "x" k))
-            record (.. "{ "
-                       (table.concat (icollect [k f (ipairs m.state)]
-                                       (.. (M.mangle f.name) ": " (. vars k)))
-                                     ", ") " }")]
-        ;; Quint does not parse a one-element tuple pattern ((x1)) (QNT000),
-        ;; so a single field maps its value set directly.
-        (line "  pure val STATES: Set[State] = "
-              (if (= 1 (length cols))
-                  (.. (. cols 1) ".map(x1 => " record ")")
-                  (.. "tuples(" (table.concat cols ", ") ").map((("
-                      (table.concat vars ", ") ")) => " record ")"))))
+      ;; One value set per field. Apalache would enumerate their product, so
+      ;; the model never builds the set of all typed states.
+      (each [_ f (ipairs m.state)]
+        (let [spec (ir.state-bound domains.state f.name)
+              t (if (= f.type.kind :option) f.type.of f.type)
+              spec (if (= t.kind :str)
+                       (merged-strings spec (ir.string-literals m f.name))
+                       spec)]
+          (line "  pure val S_" (M.mangle f.name) ": Set[" (qtype f.type) "] = Set("
+                (table.concat (domain-values f.type spec (.. "state field " f.name))
+                              ", ") ")")))
       (line "  pure val LAST: Set[str] = Set(\"init\", \"stutter\", "
             (table.concat (icollect [_ a (ipairs m.actions)] (quote-str a.name))
                           ", ") ")")
@@ -547,10 +535,12 @@
       (line "  } else all { s' = s, last' = \"stutter\" }")
       (line "")
       (line "  // Invariants from the machine source, and determinism.")
-      (line "  val deterministic = INPUTS.forall(x => enabledCount(s, x) <= 1)")
+      (line "  pure def isDeterministic(s: State): bool = INPUTS.forall(x => enabledCount(s, x) <= 1)")
+      (line "  val deterministic = isDeterministic(s)")
       (each [_ inv (ipairs m.invariants)]
-        (line "  val inv_" (unique! inv.name :invariant) " = "
-              (expr inv.expr {})))
+        (let [n (unique! inv.name :invariant)]
+          (line "  pure def is_" n "(s: State): bool = " (expr inv.expr {}))
+          (line "  val inv_" n " = is_" n "(s)")))
       (line "  val allInvariants = and { deterministic"
             (table.concat (icollect [_ inv (ipairs m.invariants)]
                             (.. ", inv_" (M.mangle inv.name)))) " }")
@@ -566,7 +556,23 @@
                 "): bool = " (property-body m p))
           (line "  val " n " = INPUTS.forall(i => accepts(s, i) implies on_" n
                 "(s, i, successor(s, i), actionOf(s, i)" arg "))")))
-      (line "  val inductiveInv = and { s.in(STATES), last.in(LAST), allInvariants }")
+      (line "")
+      (line "  // Induction: start from any typed state that satisfies the invariants.")
+      (line "  val inductiveInv = and { "
+            (table.concat (icollect [_ f (ipairs m.state)]
+                            (.. "s." (M.mangle f.name) ".in(S_" (M.mangle f.name) "), ")))
+            "last.in(LAST), allInvariants }")
+      (line "  action inductiveStart = {")
+      (each [k f (ipairs m.state)]
+        (line "    nondet x" k " = S_" (M.mangle f.name) ".oneOf()"))
+      (line "    nondet x0 = LAST.oneOf()")
+      (line "    val start: State = { "
+            (table.concat (icollect [k f (ipairs m.state)] (.. (M.mangle f.name) ": x" k)) ", ") " }")
+      (line "    all { isDeterministic(start)"
+            (table.concat (icollect [_ inv (ipairs m.invariants)]
+                            (.. ", is_" (M.mangle inv.name) "(start)")))
+            ", s' = start, last' = x0 }")
+      (line "  }")
       (line "}")
       (table.concat out "\n"))))
 
@@ -583,11 +589,11 @@
     (.. (table.concat rows "\n") "\n")))
 
 (fn M.verify [m steps ?properties]
-  "verify.tsv rows: induction over the whole STATES domain, plus a bounded
+  "verify.tsv rows: induction over every typed state in the domain, plus a bounded
    check from the initial states."
   (let [main (camel m.name)]
     (.. "# main\tinvariants\tmode\tsteps\tseconds\twhy\n" main
-        "\tinductiveInv\tinductive\t1\t300\tInduction over every typed state in the finite domain: the invariants hold at any depth.\n"
+        "\tinductiveInv inductiveStart\tinductive\t1\t300\tInduction over every typed state in the finite domain: the invariants hold at any depth.\n"
         main "\tallInvariants"
         (table.concat (icollect [_ p (ipairs (or ?properties []))]
                         (.. " " (M.property-name p))))

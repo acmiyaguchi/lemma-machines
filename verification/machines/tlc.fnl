@@ -84,6 +84,7 @@
                      _ [])
         (model cfg d) (tla.model m bounds properties)
         expected (?. ?row :expect)
+        holds (or (= expected :survives) (= expected :induction))
         ;; An earlier overlap can mask a later invariant violation. Use the
         ;; same named predicate as Quint for those negative controls.
         index (accumulate [idx nil i inv (ipairs m.invariants)]
@@ -93,21 +94,22 @@
         target (and index (. m.invariants index :name))
         cfg (if index (cfg:gsub "INVARIANT [^\n]+" (.. "INVARIANT Inv" index " InDomain"))
                 prop (cfg:gsub "INVARIANT [^\n]+" (.. "INVARIANT Prop" prop " InDomain")) cfg)
-        ;; survives claims only that no generated invariant catches the edit.
-        cfg (if (= expected :survives) (cfg:gsub " Prop%d+" "") cfg)
+        ;; These claim only that no reachable state breaks a generated invariant.
+        cfg (if holds (cfg:gsub " Prop%d+" "") cfg)
         native (explorer.search m d nil target)]
     (print (.. dir " " (or (?. ?row :why) "reachable") " domain=" d.size))
     (let [(count violation text) (run model cfg)]
-      (if (or (not expected) (= :survives expected))
+      (if (or (not expected) holds)
           (do
             (when violation (error (replay src m d violation text properties) 0))
             (assert (and native.complete? (= count native.states)) (runner.view native))
-            (when (not ?row)
+            (when (or (not ?row) (= expected :induction))
               (print (.. "  induction over " d.size " candidates"))
               ;; Properties are claims about reachable steps, not inductive ones.
               (let [(_ bad output) (run model (-> cfg (: :gsub "INIT Init" "INIT Induction")
                                                   (: :gsub " Prop%d+" "")))]
-                (when bad (error (replay src m d bad output) 0)))))
+                (if ?row (assert bad "TLC induction missed mutant")
+                    bad (error (replay src m d bad output) 0)))))
           (let [id (assert violation "TLC missed mutant")
                 (trace depth) (replay src m d id text properties)]
             (assert (if prop (= id (.. "Prop" prop))

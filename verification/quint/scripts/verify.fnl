@@ -11,8 +11,11 @@
 ;;   mode bounded    no execution of up to <steps> steps violates <invariants>
 ;;                   (space-separated); `quint verify --max-steps`.
 ;;   mode inductive  <invariants> is one inductive invariant: it holds initially
-;;                   and every step preserves it, so it holds at any depth;
-;;                   `quint verify --inductive-invariant`.
+;;                   and every step preserves it, so it holds at any depth.
+;;                   Alone it runs `quint verify --inductive-invariant`. A
+;;                   second word names an action that starts from any state
+;;                   satisfying it. Then the initial states and one step from
+;;                   that action are checked in turn, and both must pass.
 ;;   <seconds>       time budget; exceeding it is reported as `timeout`.
 ;;   <why>           why this bound (or why induction) is enough, e.g. the
 ;;                   length of the known counterexample it must cover.
@@ -32,7 +35,8 @@
 ;; obligation as soon as its previous one finishes.
 ;;
 ;; Env: QUINT, APALACHE (default apalache-mc), SPEC_VERIFY_JOBS, SPEC_VERIFY_DEEP,
-;;      SPEC_VERIFY_PORT (first server port, default 18822).
+;;      SPEC_VERIFY_PORT (first of the consecutive server ports; by default a
+;;      free range is chosen, so concurrent runs do not collide).
 
 
 (local proc (require :verification.lib.proc))
@@ -41,7 +45,8 @@
 (local QUINT (env :QUINT :quint))
 (local APALACHE (env :APALACHE :apalache-mc))
 (local JOBS (tonumber (env :SPEC_VERIFY_JOBS :4)))
-(local PORT0 (tonumber (env :SPEC_VERIFY_PORT :18822)))
+(local GIVEN-PORT (os.getenv :SPEC_VERIFY_PORT))
+(var PORT0 (tonumber (or GIVEN-PORT 0)))
 (local FILES (if (= (env :SPEC_VERIFY_DEEP :0) :1)
                  [:verify.tsv :verify-deep.tsv]
                  [:verify.tsv]))
@@ -78,6 +83,17 @@
   ;; Apalache 0.56 announces itself before binding. If Quint connects
   ;; in that interval it tries to launch a second JVM on the same port.
   (proc.ok? (.. "bash -c " (q (.. ": >/dev/tcp/127.0.0.1/" port)) " 2>/dev/null")))
+
+(fn free-range [slots]
+  "A random range of free ports below the usual ephemeral ones."
+  (math.randomseed (tonumber (proc.output "od -An -N6 -tu8 /dev/urandom")))
+  (var found nil)
+  (for [_ 1 50 &until found]
+    (let [first (math.random 10240 (- 32768 slots))]
+      (when (not (faccumulate [busy false k 0 (- slots 1) &until busy]
+                   (listening? (+ first k))))
+        (set found first))))
+  (assert found "no free ports for Apalache"))
 
 (fn stop-servers! [pids]
   (each [_ pid (ipairs pids)]
@@ -119,7 +135,12 @@
 (fn obligation-job [results i ob timeout?]
   (let [(main step) (let [(m s) (string.match ob.main "^(.-)@(.+)$")]
                       (if m (values m s) (values ob.main :step)))
-        flags (if (= ob.mode :inductive)
+        (inv start) (string.match ob.invs "^(%S+) (%S+)$")
+        split (and (= ob.mode :inductive) start)
+        shown (if split inv ob.invs)
+        flags (if split
+                  (.. "--init=" (q start) " --invariant=" (q inv) " --max-steps=1")
+                  (= ob.mode :inductive)
                   (.. "--inductive-invariant=" (q ob.invs) " --max-steps=1")
                   (.. "--invariants "
                       (table.concat (icollect [inv (string.gmatch ob.invs "%S+")]
@@ -129,10 +150,15 @@
     (var started (os.time))
     {:cmd (fn [slot]
             (set started (os.time))
-            (.. (if timeout? (.. "timeout " (q ob.secs) " ") "") (q QUINT)
-                " verify --server-endpoint=127.0.0.1:" (+ PORT0 slot -1)
-                " --main=" (q main) " --step=" (q step) " " flags " "
-                (q (.. ob.dir :/model.qnt))))
+            (fn verify [flags]
+              (.. (if timeout? (.. "timeout " (q ob.secs) " ") "") (q QUINT)
+                  " verify --server-endpoint=127.0.0.1:" (+ PORT0 slot -1)
+                  " --main=" (q main) " --step=" (q step) " " flags " "
+                  (q (.. ob.dir :/model.qnt))))
+            (if split
+                (.. "{ " (verify (.. "--invariant=" (q inv) " --max-steps=0")) " && "
+                    (verify flags) "; }")
+                (verify flags)))
      :done (fn [code res]
              (let [took (- (os.time) started)
                    got (if (and (= code 0) (string.find (.. "\n" res) "\n%[ok%]"))
@@ -148,7 +174,7 @@
                                  (string.find low :unsupported 1 true)))
                            :unsupported
                            :error)
-                   head (.. ob.dir " " main " " ob.mode ": " ob.invs " -> " got " [" took
+                   head (.. ob.dir " " main " " ob.mode ": " shown " -> " got " [" took
                             "s]")]
                (tset results i
                      (if (or (= got :inductive)
@@ -167,6 +193,7 @@
       (os.exit 127)))
   (assert (and (= :integer (math.type JOBS)) (> JOBS 0)) "invalid SPEC_VERIFY_JOBS")
   (local slots (math.min JOBS (length obs)))
+  (when (not GIVEN-PORT) (set PORT0 (free-range slots)))
   (assert (and (= :integer (math.type PORT0)) (> PORT0 0) (<= PORT0 (- 65536 slots)))
           "invalid SPEC_VERIFY_PORT range")
   (for [k 0 (- slots 1)]

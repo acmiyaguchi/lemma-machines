@@ -3,6 +3,9 @@
 Start with the [capped counter](counter/README.md) or the [turn policy](turn/README.md) to compare declarations across three hosts.
 Run `nix develop -c make examples EXAMPLE=turn` to check the steering rule on compiled and interpreted transitions.
 
+The [job runner](job-runner/machine.fnl) is a larger policy with bounded retries, leases and a circuit breaker.
+Check its model with `nix develop -c make models MACHINES=examples/job-runner`.
+
 ## Five offline search examples
 
 Run from the repository root with Nix flakes enabled.
