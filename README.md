@@ -67,7 +67,7 @@ The rule tracks changes to the machine and compiler, and a failed build leaves t
 See the [language reference](docs/machine-language.md#using-the-library-outside-this-repository) for custom prefixes and rebuilds.
 
 To check models from an external project, run `make install-verifier PREFIX="$HOME/.local"` from this checkout.
-From the project, run `"$HOME/.local/bin/lemma-verify" machine.fnl domain.fnl` with Fennel, Quint and Apalache on the executable search path.
+From the project, run `"$HOME/.local/bin/lemma-verify" machine.fnl domain.fnl` with Fennel, Quint, Apalache and Bash on the executable search path.
 The [verifier](docs/machine-language.md#checking-an-external-project) reports simulation, bounded safety and induction separately.
 
 ## Check the evidence

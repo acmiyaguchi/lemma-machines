@@ -27,7 +27,7 @@
 ;; unsupported (Apalache rejected the model), timeout, error. Only bounded-safe
 ;; and inductive pass.
 ;;
-;; Obligations run on SPEC_VERIFY_JOBS slots (default 4), each with its own
+;; Obligations run on up to SPEC_VERIFY_JOBS slots (default 4), each with its own
 ;; Apalache server (a JVM with a 4 GB heap, plus Z3); a slot takes the next
 ;; obligation as soon as its previous one finishes.
 ;;
@@ -42,7 +42,7 @@
 
 (local QUINT (env :QUINT :quint))
 (local APALACHE (env :APALACHE :apalache-mc))
-(local SLOTS (tonumber (env :SPEC_VERIFY_JOBS :4)))
+(local JOBS (tonumber (env :SPEC_VERIFY_JOBS :4)))
 (local PORT0 (tonumber (env :SPEC_VERIFY_PORT :18822)))
 (local FILES (if (= (env :SPEC_VERIFY_DEEP :0) :1)
                  [:verify.tsv :verify-deep.tsv]
@@ -66,36 +66,47 @@
                 (table.insert out {: dir : main : invs : mode : steps : secs})))))))
     out))
 
-(fn start-servers! [work]
+(fn listening? [port]
+  ;; Apalache 0.56 announces itself before binding. If Quint connects
+  ;; in that interval it tries to launch a second JVM on the same port.
+  (proc.ok? (.. "bash -c " (q (.. ": >/dev/tcp/127.0.0.1/" port)) " 2>/dev/null")))
+
+(fn stop-servers! [pids]
+  (each [_ pid (ipairs pids)]
+    (os.execute (.. "kill " pid " 2>/dev/null")))
+  ;; The next machine can immediately reuse these same ports.
+  (each [i _ (ipairs pids)]
+    (for [_ 1 50 &until (not (listening? (+ PORT0 i -1)))]
+      (os.execute "sleep 0.1"))))
+
+(fn start-servers! [work slots]
   "One Apalache server per slot; returns their pids, or nil after reporting
    the first that does not come up."
-  (let [pids (fcollect [k 0 (- SLOTS 1)]
+  (let [pids (fcollect [k 0 (- slots 1)]
                (let [port (+ PORT0 k)]
                  (proc.output (.. (q APALACHE) " server --port=" port
                                   " --out-dir=" (q (.. work :/apalache- port))
                                   " > " (q (.. work :/server- port :.log))
                                   " 2>&1 & echo $!"))))]
     (var ok true)
-    (for [k 0 (- SLOTS 1) &until (not ok)]
+    (for [k 0 (- slots 1) &until (not ok)]
       (let [port (+ PORT0 k)
-            log (.. work :/server- port :.log)]
-        (var tries 0)
-        (while (and ok
-                    (not (string.find (or (proc.read log) "")
-                                      "server is running" 1 true)))
-          (set tries (+ tries 1))
-          (if (or (> tries 240)
-                  (not (proc.ok? (.. "kill -0 " (. pids (+ k 1)) " 2>/dev/null"))))
-              (do
-                (io.stderr:write (.. "error: Apalache server on port " port
-                                     " did not start\n"
-                                     (proc.tail (or (proc.read log) "") 5)))
-                (set ok false))
-              (os.execute "sleep 0.5")))))
-    (if ok pids (do
-                  (each [_ pid (ipairs pids)]
-                    (os.execute (.. "kill " pid " 2>/dev/null")))
-                  nil))))
+            log (.. work :/server- port :.log)
+            deadline (+ (os.time) 120)]
+        (var ready false)
+        (while (and ok (not ready))
+          (let [text (or (proc.read log) "")]
+            (if (or (>= (os.time) deadline)
+                    (string.find text "Error while starting Apalache server" 1 true)
+                    (not (proc.ok? (.. "kill -0 " (. pids (+ k 1)) " 2>/dev/null"))))
+                (do
+                  (io.stderr:write (.. "error: Apalache server on port " port
+                                       " did not start\n" (proc.tail text 5)))
+                  (set ok false))
+                (and (string.find text "server is running" 1 true) (listening? port))
+                (set ready true)
+                (os.execute "sleep 0.1"))))))
+    (if ok pids (do (stop-servers! pids) nil))))
 
 (fn obligation-job [results i ob timeout?]
   (let [(main step) (let [(m s) (string.match ob.main "^(.-)@(.+)$")]
@@ -111,7 +122,7 @@
     {:cmd (fn [slot]
             (set started (os.time))
             (.. (if timeout? (.. "timeout " (q ob.secs) " ") "") (q QUINT)
-                " verify --server-endpoint=localhost:" (+ PORT0 slot -1)
+                " verify --server-endpoint=127.0.0.1:" (+ PORT0 slot -1)
                 " --main=" (q main) " --step=" (q step) " " flags " "
                 (q (.. ob.dir :/model.qnt))))
      :done (fn [code res]
@@ -141,27 +152,33 @@
                nil))}))
 
 (fn main [args]
-  (each [_ tool (ipairs [QUINT APALACHE])]
+  (each [_ tool (ipairs [QUINT APALACHE :bash])]
     (when (not (proc.ok? (.. "command -v " (q tool) " >/dev/null 2>&1")))
-      (io.stderr:write (.. "error: " tool
-                           " not found (use nix develop, or QUINT=/APALACHE=...)\n"))
+      (io.stderr:write (.. "error: " tool " not found (use nix develop)\n"))
       (os.exit 127)))
   (let [obs (obligations args)]
     (when (= 0 (length obs))
       (print "verify: no obligations (no verify.tsv in the given dirs)")
       (os.exit 0))
+    (assert (and (= :integer (math.type JOBS)) (> JOBS 0)) "invalid SPEC_VERIFY_JOBS")
+    (local slots (math.min JOBS (length obs)))
+    (assert (and (= :integer (math.type PORT0)) (> PORT0 0) (<= PORT0 (- 65536 slots)))
+            "invalid SPEC_VERIFY_PORT range")
+    (for [k 0 (- slots 1)]
+      (when (listening? (+ PORT0 k))
+        (io.stderr:write (.. "error: Apalache port " (+ PORT0 k) " already in use\n"))
+        (os.exit 1)))
     (let [work (proc.mktemp-dir :fen-spec-verify)
-          servers (start-servers! work)
+          servers (start-servers! work slots)
           results {}
           timeout? (proc.ok? "command -v timeout >/dev/null 2>&1")]
       (let [(ok? err) (if servers
                           (pcall proc.pool!
                                  (icollect [i ob (ipairs obs)]
                                    (obligation-job results i ob timeout?))
-                                 SLOTS)
+                                 slots)
                           true)]
-        (each [_ pid (ipairs (or servers []))]
-          (os.execute (.. "kill " pid " 2>/dev/null")))
+        (when servers (stop-servers! servers))
         (proc.rm-rf work)
         (when (not ok?) (error err 0)))
       (var fail (if servers 0 1))

@@ -51,7 +51,28 @@ case "$1" in
     expect "positive integer :steps"
     ;;
   --models)
-    success "$verify" ticks.fnl "my bounds.fnl"
+    # The real launcher prints its banner before binding. Widen that
+    # window and reject a proof request that beats the listening socket.
+    cat > "$work/early-banner" <<'EOF'
+#!/bin/sh
+echo "server is running"
+echo "$2" >> "$SERVER_STARTS"
+sleep 1
+exec "$REAL_APALACHE" "$@"
+EOF
+    cat > "$work/require-listener" <<'EOF'
+#!/bin/sh
+if [ "$1" = verify ]; then
+  bash -c ': >/dev/tcp/127.0.0.1/"$1"' -- "${2##*:}" || exit 1
+fi
+exec "$REAL_QUINT" "$@"
+EOF
+    chmod +x "$work/early-banner" "$work/require-listener"
+    success env SPEC_VERIFY_JOBS=4 SERVER_STARTS="$work/starts" \
+      REAL_QUINT="${QUINT:-quint}" REAL_APALACHE="${APALACHE:-apalache-mc}" \
+      QUINT="$work/require-listener" APALACHE="$work/early-banner" \
+      "$verify" ticks.fnl "my bounds.fnl"
+    [ "$(wc -l < "$work/starts")" -eq 2 ] || fail "expected one server per obligation"
     expect "simulation: 20 samples, up to 3 steps"
     expect "counter.inv_bounded (holds)"
     expect "counter bounded: allInvariants -> bounded-safe (3 steps)"

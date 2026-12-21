@@ -454,7 +454,7 @@ It also breaks and repairs the source, checks the previous output byte for byte 
 Install the [verification command](../scripts/package/lemma-verify) from the repository root.
 The optional installation uses `bin/` and `libexec/lemma-machines/` under the chosen prefix.
 It leaves the Lua search path and the compilation rule unchanged.
-It requires Fennel for generation, Quint for simulation and Apalache for verification.
+It requires Fennel for generation, Quint for simulation, and Apalache and Bash with TCP redirections for verification.
 You can use the pinned tools by entering `nix develop` before changing directories.
 
 ```sh
@@ -491,6 +491,8 @@ Set a positive `:steps` in the domain to choose the bounded depth (default 10).
 `SPEC_STEPS` overrides only simulation depth and `SPEC_PROOF_SAMPLES` sets its sample budget.
 The external command starts one Apalache server by default.
 Use `SPEC_VERIFY_PORT` to change its port or `SPEC_VERIFY_JOBS` for additional servers.
+The proof runner starts at most one server per obligation and checks that each local port accepts connections before invoking Quint.
+Choose an unused range of consecutive ports starting at `SPEC_VERIFY_PORT` (default 18822).
 Set `QUINT` and `APALACHE` to executable names or absolute paths to select tools.
 
 Skipped checks are explicit.
