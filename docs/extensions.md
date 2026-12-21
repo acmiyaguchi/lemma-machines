@@ -1,9 +1,108 @@
 # Proposed extensions to sequential machines
 
-These are design sketches for explicit outputs, choices, composition and scheduling.
+These are design sketches for a smaller surface syntax, relational queries, explicit outputs, choices, composition and scheduling.
 The [current theory](machine-theory.md) and [language reference](machine-language.md) describe what ships.
 The existing [Chord example](../examples/chord/README.md) models a particular network and scheduler using sequential steps.
 The proposal below would expose these concepts in the language.
+
+## A small core with a richer surface
+
+The language should cover bounded, deterministic decisions that request effects.
+Parsing, unbounded collections, I/O and general computation belong in the host.
+
+Keep few core meanings and rewrite conveniences into them.
+Outputs are the only planned addition to the core, because a lost request cannot be observed in the state.
+
+| Concept | Proposed forms |
+| --- | --- |
+| Data | Scalars, enums and options, plus fixed records and arrays |
+| Decisions | `on`, `choose`, `action` |
+| Results | State update, `emit` |
+| Reuse | `let`, `defn`, `for` |
+| Claims | `requires`, `invariant` and the existing transition checks |
+
+Before adding a form, name the example that needs it and the workaround it removes.
+Add it to the core only if it cannot be rewritten and makes something newly observable.
+
+### Decisions as a tree
+
+The four reply actions of the [turn policy](../examples/turn/machine.fnl) could share their conditions.
+
+```fennel
+(on :reply (= state.phase :request)
+  (let [left (- state.remaining 1)
+        refusals (if input.steered? 0 state.refusals)]
+    (choose
+      (= input.stop :error)
+      (action reply-error {:phase :failed :error (default input.error "unknown")})
+      (not (tools? input.calls? input.stop))
+      (action reply-poll {:phase :poll :remaining left :refusals refusals})
+      state.disabled?
+      (action reply-refuse {:phase :refuse :remaining left :refusals (+ refusals 1)})
+      :else
+      (action reply-execute {:phase :execute :remaining left :refusals refusals}))))
+```
+
+Each branch becomes an ordinary action.
+Its guard is the `on` condition, the negation of every earlier branch condition and its own condition, in that order.
+Without `:else`, an input that matches no branch is disabled.
+
+Branches of one `choose` cannot overlap, so the determinism check cannot report an accidental priority among them.
+Separate actions remain available, and overlap between them is still a defect.
+
+`let` is replaced by its definition where the name is used.
+An overflowing binding therefore fails only on a path that uses it.
+
+### One form for repetition
+
+`for` ranges over fixed bounds known when the machine is compiled.
+The same form should generate action families, initial array values and conjunctions over every element.
+[Chord](../examples/chord/machine.fnl) is the test, because it currently builds these by joining strings.
+How a family names its actions and inputs is still open.
+
+### Checking the rewrites
+
+The interpreter and the emitters share the elaborator, so they can agree on a wrong rewrite.
+Print the expanded actions on request and compare each form with a handwritten expansion.
+Generate small machines that nest the forms and compare every interpretation.
+Turn and Chord should become shorter while keeping the same decisions and state counts.
+
+## Relational queries in the style of miniKanren
+
+miniKanren builds a relational language from unification, fresh variables, disjunction and recursion, with most other forms defined on top.
+Lemma Machines can share that economy and the habit of asking one definition several questions.
+
+A production step is a function from a state and an input to a successor.
+The same action also describes a relation between them, as the contract below states.
+A query could leave any part of that relation unknown.
+
+```fennel
+;; Which replies make this state fail?
+(run* [input post]
+  (step {:phase :request :remaining 1 :refusals 0 :disabled? false} input post)
+  (= post.phase :failed))
+```
+
+Leaving the pre-state unknown would ask what could have led to a result.
+
+| miniKanren | Closest idea here | Difference |
+| --- | --- | --- |
+| `conde` | Separate actions | Every matching clause contributes answers, whereas overlapping actions are a defect |
+| `conda` | `choose` | Both commit to the first match, but `choose` negates earlier conditions explicitly |
+| `fresh` | An unknown in a query | Machine expressions contain only known values |
+| `run` | A query over the step relation | Production code never searches |
+
+`conda` can lose answers when its test contains unknowns.
+The explicit negations keep `choose` meaningful in every query direction, provided the solver evaluates negated conditions correctly.
+
+Keep unknowns and search out of machine declarations.
+They would cost the direct Lua step, its determinism and its termination.
+Queries belong beside the verification tools as another interpretation of the same IR.
+
+Start by enumerating the finite domain with the reference interpreter, so each query terminates and each answer can be replayed.
+Report that answers cover only that domain, and distinguish an arbitrary typed pre-state from a reachable one.
+A symbolic engine would also need integer constraints, because unification alone does not solve `remaining > 0`.
+Consider one only if enumeration is too slow for a useful question.
 
 ## Future example — one question, three interpretations
 
