@@ -1,0 +1,70 @@
+{
+  "base_commit": "433a58d",
+  "discovery": {
+    "busted": {
+      "patterns": [
+        "tests/**/*_test.fnl",
+        "spec/machines/**/*_test.fnl"
+      ],
+      "files": [
+        "spec/machines/explorer_test.fnl",
+        "spec/machines/fixtures/fixtures_test.fnl",
+        "spec/machines/interpreter_test.fnl",
+        "spec/machines/tlc_test.fnl",
+        "spec/machines/turn/contract_test.fnl",
+        "spec/machines/tutorial/tutorial_test.fnl",
+        "spec/machines/wire_test.fnl",
+        "tests/chord_test.fnl",
+        "tests/ir_test.fnl",
+        "tests/preservation_test.fnl",
+        "tests/profiles_test.fnl",
+        "tests/quint_test.fnl"
+      ]
+    },
+    "fixtures": {
+      "patterns": [
+        "spec/machines/fixtures/cases/*.fnl"
+      ],
+      "files": [
+        "spec/machines/fixtures/cases/boundaries.fnl",
+        "spec/machines/fixtures/cases/guards.fnl",
+        "spec/machines/fixtures/cases/initialization.fnl",
+        "spec/machines/fixtures/cases/invalid.fnl",
+        "spec/machines/fixtures/cases/options.fnl",
+        "spec/machines/fixtures/cases/shapes.fnl",
+        "spec/machines/fixtures/cases/steering.fnl",
+        "spec/machines/fixtures/cases/terminal.fnl",
+        "spec/machines/fixtures/cases/updates.fnl"
+      ]
+    },
+    "models": {
+      "patterns": [
+        "spec/machines/*/machine.fnl"
+      ],
+      "files": [
+        "spec/machines/nullary-init/machine.fnl",
+        "spec/machines/nullary-single/machine.fnl",
+        "spec/machines/shape-control/machine.fnl",
+        "spec/machines/single-field/machine.fnl",
+        "spec/machines/turn/machine.fnl",
+        "spec/machines/tutorial/machine.fnl"
+      ]
+    },
+    "examples": {
+      "patterns": [
+        "examples/queens.fnl",
+        "examples/commit.fnl",
+        "examples/klotski.fnl",
+        "examples/paxos.fnl",
+        "examples/chord.fnl"
+      ],
+      "files": [
+        "examples/chord.fnl",
+        "examples/commit.fnl",
+        "examples/klotski.fnl",
+        "examples/paxos.fnl",
+        "examples/queens.fnl"
+      ]
+    }
+  }
+}
