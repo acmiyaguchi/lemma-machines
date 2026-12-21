@@ -292,7 +292,53 @@ A computed `at` becomes a call to a generated helper such as `at-3`, which count
 Arrays longer than 50 elements are read in blocks, and the [tests](../hosts/fennel/tests/array_test.fnl) compile one with 500.
 
 There are no record values.
-Use one array per attribute, as [Chord](../examples/chord/corrected.fnl) does for its peers.
+Use one array per attribute, as [Chord](../examples/chord/corrected.fnl) does for its peers, or an array of [records](#records-and-named-arrays).
+
+### Records and named arrays
+
+`(record line {:seq int :note (option int)})` names a group of fields.
+Use the name, or the table itself, as a type in `state`, inputs, outputs and helper parameters.
+Write a record as a table, where an omitted option is absent, and read a field with a dot, as in `state.head.seq`.
+An update replaces a whole record.
+
+An array may be indexed by names instead of numbers.
+
+| Form | Meaning |
+| --- | --- |
+| `(array (enum :read :bash) int)` | One value for each name |
+| `(set-of :read :bash)` | One `bool` for each name |
+| `(at state.allowed :read)` | The element for a name |
+| `(at state.allowed input.tool)` | The element for a computed name, with a fallback if the value could be another name |
+| `(put state.allowed input.tool true)` | A copy with one element replaced |
+
+Records and arrays disappear during elaboration, so they cost nothing at run time.
+The generated code stores `state.head.seq` as `head-seq` and `(at state.allowed :read)` as `allowed-read`.
+
+### Queues
+
+`(queue int)` and `(queue line)` hold any number of items in order.
+Items are scalars or records of scalars, and queues are allowed in `state`, outputs, helper parameters and helper results.
+
+| Form | Meaning |
+| --- | --- |
+| `[]` | An empty queue |
+| `(push queue item)` | A copy with an item at the end |
+| `(remove queue index)` | A copy without one item, or the same queue if the index is outside it |
+| `(length queue)` | The number of items |
+| `(at queue index)` | The item as an option, or a record whose fields are all options |
+| `(at queue index fallback)` | The item, or `fallback` if there is none |
+| `(find [x queue] condition)` | The index of the first item for which the condition holds, or `0` |
+
+`(remove queue 1)` takes the oldest item, and `(remove queue (find ...))` takes a matching one or nothing.
+Queues cannot be compared with `=`.
+
+A queue is an ordinary Lua list, and the generated code sets no limit on its length.
+Changing a queue copies it, which takes time proportional to its length, and an unchanged queue is shared between the old and new state.
+Do not modify a state you passed to a step or received from one.
+
+The checkers do need a limit, and it belongs in the [domain](#numbers-and-check-domains), as for `int`.
+A check says nothing about longer queues.
+If the policy itself should refuse items, write a guard on `length`.
 
 ### Types
 
@@ -477,7 +523,8 @@ The host performs the effects and reports their results as later inputs.
 `step` returns a fresh table holding exactly the declared state fields, even when the update is empty.
 It never mutates its state or input argument and keeps no reference to either.
 Undeclared fields on the caller's state are not carried into the successor.
-Arrays are stored as scalar fields, so the successor shares no mutable data with its arguments.
+Arrays and records are stored as scalar fields.
+An unchanged [queue](#queues) is the same list in both states, so treat states as read-only.
 `enabled` returns a fresh list.
 The caller owns storage, sequencing, input validity and any I/O that follows a transition.
 
@@ -555,14 +602,30 @@ Simulation and the bounded check start from every initial parameter choice and a
 The inductive check also requires every successor of a typed state that satisfies the invariants to be typed as well.
 So an integer field needs an invariant that bounds it, as `count-in-range` does for `count`.
 
+### Queues and unlimited runs in a domain
+
+Bound a queue by its length and by each field of its items, and call the item of a scalar queue `:item`.
+
+```fennel
+{:stop-outside true
+ :state {:waiting {:length [0 2] :seq [0 3] :note [5 5]}
+         :recent {:length [0 1] :item [0 3]}}}
+```
+
+A run that leaves the domain normally fails the check.
+A policy without a limit always can, so `:stop-outside true` accepts it.
+The step that leaves is still checked, along with the invariants of the state it reaches, but nothing beyond that state is explored.
+Such a check cannot decide what happens eventually, so companions reject those rules there.
+
 ## Unsupported
 
 These are not part of the language today:
 
 - multiplication of two non-constant values, division, modulo, unary minus, bit operations and string operations other than equality;
 - ordering comparisons on strings, enums, booleans or options;
-- records, sequences, maps, sets or nested options as values, and arrays as `init` parameters or helper results;
-- recursion, loops over anything but [fixed ranges](#fixed-ranges), and higher-order functions;
+- maps with open-ended keys, nested options, options of records, queues inside queues or as inputs, and records, arrays or queues as `init` parameters;
+- records or arrays as helper results;
+- recursion, loops over anything but [fixed ranges](#fixed-ranges) and `find`, and higher-order functions;
 - reading the input tag in a guard, or reading another input kind's fields;
 - effects, nondeterministic choice or composition of machines;
 - run-time checks of invariants;
@@ -738,7 +801,7 @@ Its file is a trusted Fennel table.
 | `:initial` | Optional function from the parameters to the policy's parameters |
 | `:outputs` | Optional function from the outputs to the policy's outputs |
 
-The [batch example](../examples/batch/README.md) uses all three checks.
+The [batch example](../examples/batch/README.md) uses all three checks, and the [mailbox](../examples/mailbox/README.md) checks a policy without limits.
 A pass covers the given domain only.
 
 ## Fixtures

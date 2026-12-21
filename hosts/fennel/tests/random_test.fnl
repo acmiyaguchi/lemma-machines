@@ -15,7 +15,7 @@
 ;; ----- Generation: trees [op ...], printed as source or evaluated directly.
 (fn generator []
   (var fresh 0)
-  (var int nil) (var bool nil) (var arr nil)
+  (var int nil) (var bool nil) (var arr nil) (var queue nil)
   (fn pick [t] (. t (math.random (length t))))
   (fn name [] (set fresh (+ fresh 1)) (.. "v" fresh))
   (fn known [env ...]
@@ -27,10 +27,10 @@
       out))
   (fn local-name [env d body]
     ;; Half the time reuse a visible name, including a loop index.
-    (let [kind (pick [:int :bool :arr])
-          old (known env :int :index :bool :arr)
+    (let [kind (pick [:int :bool :arr :queue])
+          old (known env :int :index :bool :arr :queue :item)
           n (if (and (< 0 (length old)) (= 1 (math.random 2))) (pick old) (name))
-          value ((. {: int : bool : arr} kind) env (- d 1))]
+          value ((. {: int : bool : arr : queue} kind) env (- d 1))]
       [:let n value (body (plus env n kind) (- d 1))]))
   (fn range [op env d]
     (let [n (name)]
@@ -39,9 +39,15 @@
     (let [names (known env :int :index)
           d1 (- d 1)]
       (if (or (<= d 0) (= 1 (math.random 6)))
-          (if (and (< 0 (length names)) (< (math.random 3) 3)) [:var (pick names)]
+          (if (and (< 0 (length (known env :item))) (< (math.random 3) 3))
+              [:field (pick (known env :item))]
+              (and (< 0 (length names)) (< (math.random 3) 3)) [:var (pick names)]
               (pick [[:lit (math.random -1 4)] [:x] [:in]]))
-          (case (math.random 12)
+          (case (math.random 15)
+            13 [:length (queue env d1)]
+            14 [:get (queue env d1) (int env d1) (int env d1)]
+            15 (let [q (queue env d1) n (name)]
+                 [:find n q (bool (plus env n :item) d1)])
             1 ["+" (int env d1) (int env d1)]
             2 ["-" (int env d1) (int env d1)]
             3 [:if (bool env d1) (int env d1) (int env d1)]
@@ -74,13 +80,27 @@
             1 (let [n (name)] [:array n (int (plus env n :index) d1)])
             2 (local-name env d arr)
             _ [:put (arr env d1) (int env d1) (int env d1)])))))
-  {:on (bool [] 3) :test (bool [] 2) :x (int [] 3) :a (arr [] 3) :other (int [] 2)
+  (set queue (fn [env d]
+    (let [names (known env :queue)
+          d1 (- d 1)]
+      (if (or (<= d 0) (= 1 (math.random 4)))
+          (if (and (< 0 (length names)) (= 1 (math.random 2))) [:var (pick names)] [:q])
+          (case (math.random 5)
+            1 (local-name env d queue)
+            2 [:if (bool env d1) (queue env d1) (queue env d1)]
+            3 [:remove (queue env d1) (int env d1)]
+            _ [:push (queue env d1) (int env d1)])))))
+  {:q (queue [] 3) :on (bool [] 3) :test (bool [] 2) :x (int [] 3) :a (arr [] 3) :other (int [] 2)
    :send? (bool [] 2) :sent (arr [] 2)
    :each (let [n (name)] [n (bool [{:name n :kind :index}] 2) (int [{:name n :kind :index}] 2)])})
 
 (fn show [e]
   (let [[op a b c d f] e]
     (case op
+      :q "state.q" :field (.. a ".k")
+      :push (.. "(push " (show a) " {:k " (show b) "})")
+      :get (.. "(let [item (at " (show a) " " (show b) " {:k " (show c) "})] item.k)")
+      :find (.. "(find [" a " " (show b) "] " (show c) ")")
       :lit (tostring a) :var a :x "state.x" :a "state.a" :in "input.i" :b "input.b"
       :let (.. "(let [" a " " (show b) "] " (show c) ")")
       :every (.. "(and (for [" a " " b " " c "] " (show d) ") " (show f) ")")
@@ -96,18 +116,18 @@
   (let [[n when? value] g.each]
     (string.format
 "(defmachine m (const size 3)
-  (state {:x int :a (array size int)}) (input :go {:i int :b (array size int)})
-  (output :sent {:a (array size int)}) (output :each {:k int :v int})
-  (init [] {:x 0 :a 0})
+  (state {:x int :a (array size int) :q (queue {:k int})}) (input :go {:i int :b (array size int)})
+  (output :sent {:a (array size int) :q (queue {:k int})}) (output :each {:k int :v int})
+  (init [] {:x 0 :a 0 :q []})
   (defn bump [q int] (+ q 1))
   (defn total [xs (array size int) q int] (+ (at xs 1) (+ (at xs 2) (+ (at xs 3) q))))
   (on :go %s
     (choose %s
-        (action yes {:x %s :a %s}
-          (when %s (emit :sent {:a %s}))
+        (action yes {:x %s :a %s :q %s}
+          (when %s (emit :sent {:a %s :q state.q}))
           (for [%s 1 size] (when %s (emit :each {:k %s :v %s}))))
       :else (action no {:x %s}))))"
-      (show g.on) (show g.test) (show g.x) (show g.a) (show g.send?) (show g.sent)
+      (show g.on) (show g.test) (show g.x) (show g.a) (show g.q) (show g.send?) (show g.sent)
       n (show when?) n (show value) (show g.other))))
 
 (fn bind [env k v] (let [out (collect [a b (pairs env)] a b)] (tset out k v) out))
@@ -117,6 +137,15 @@
         each-of (fn [from to body visit]
                   (for [k from to] (visit k (value body (bind env a k) s i))))]
     (case op
+      :q s.q :field (. env a :k)
+      :push (let [out (icollect [_ x (ipairs (go a))] x)] (table.insert out {:k (go b)}) out)
+      :remove (let [k (go b)] (icollect [i x (ipairs (go a))] (when (not= i k) x)))
+      :length (length (go a))
+      :get (case (. (go a) (go b)) x x.k _ (go c))
+      :find (do (var out 0)
+                (each [k x (ipairs (go b))]
+                  (when (and (= out 0) (value c (bind env a x) s i)) (set out k)))
+                out)
       :lit a :var (. env a) :x s.x :a s.a :in i.i :b i.b
       :let (value c (bind env a (go b)) s i)
       :every (do (var out true) (each-of b c d #(set out (and out $2))) (and out (go f)))
@@ -146,12 +175,12 @@
         (let [out []
               [n when? body] g.each]
           (when (value g.send? {} s i)
-            (table.insert out (flat :a (value g.sent {} s i) {:type :sent})))
+            (table.insert out (flat :a (value g.sent {} s i) {:type :sent :q s.q})))
           (for [k 1 SIZE]
             (when (value when? {n k} s i)
               (table.insert out {:type :each : k :v (value body {n k} s i)})))
-          [:yes (flat :a (value g.a {} s i) {:x (value g.x {} s i)}) out])
-        [:no (flat :a s.a {:x (value g.other {} s i)}) []])))
+          [:yes (flat :a (value g.a {} s i) {:x (value g.x {} s i) :q (value g.q {} s i)}) out])
+        [:no (flat :a s.a {:x (value g.other {} s i) :q s.q}) []])))
 
 ;; ----- Execution
 
@@ -188,9 +217,9 @@
                   h (interp.load m)]
               (set stats.machines (+ stats.machines 1))
               (for [_ 1 20]
-                (let [s {:x (small) :a (three)}
+                (let [s {:x (small) :a (three) :q (fcollect [_ 1 (math.random 0 4)] {:k (small)})}
                       i {:i (small) :b (three)}
-                      state (flat :a s.a {:x s.x})
+                      state (flat :a s.a {:x s.x :q s.q})
                       input (flat :b i.b {:type :go :i i.i})
                       want (or (expected g s i) :raised)
                       names (if (= want :raised) [] [(. want 1)])]
@@ -245,7 +274,8 @@
                 (let [api (fennel.eval (.. CHECKED text) {:filename "m.fnl"})
                       h (interp.load m true)]
                   (for [_ 1 20]
-                    (let [state {:x (edge) :a1 (edge) :a2 (edge) :a3 (edge)}
+                    (let [state {:x (edge) :a1 (edge) :a2 (edge) :a3 (edge)
+                                 :q (fcollect [_ 1 (math.random 0 3)] {:k (edge)})}
                           input {:type :go :i (edge) :b1 (edge) :b2 (edge) :b3 (edge)}
                           a (observe interp.step h state input)
                           b (observe api.step-with-action state input)

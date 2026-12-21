@@ -35,7 +35,7 @@
       (values count violation text))))
 
 (fn replay [src m d id text ?properties]
-  (let [path (tlc.path text)
+  (let [path (tlc.path text m.state)
         last (. path (length path))
         h (interp.load m)
         index (tonumber (id:match "^Inv(%d+)$"))
@@ -92,8 +92,8 @@
         prop (accumulate [idx nil i p (ipairs properties)]
                (if (= expected (.. "prop_" (p.name:gsub "-" "_"))) i idx))
         target (and index (. m.invariants index :name))
-        cfg (if index (cfg:gsub "INVARIANT [^\n]+" (.. "INVARIANT Inv" index " InDomain"))
-                prop (cfg:gsub "INVARIANT [^\n]+" (.. "INVARIANT Prop" prop " InDomain")) cfg)
+        cfg (if index (cfg:gsub "INVARIANT [^\n]+" (.. "INVARIANT Inv" index (if d.open "" " InDomain")))
+                prop (cfg:gsub "INVARIANT [^\n]+" (.. "INVARIANT Prop" prop (if d.open "" " InDomain"))) cfg)
         ;; These claim only that no reachable state breaks a generated invariant.
         cfg (if holds (cfg:gsub " Prop%d+" "") cfg)
         native (explorer.search m d nil target)]

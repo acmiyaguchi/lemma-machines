@@ -39,8 +39,9 @@
   (let [m (assert (interp.parse src.text src.filename))
         d (domain.build m bounds)
         r (explorer.validate src m d)]
-    (report r.complete? "%s: %d reachable states, %d invariants%s" m.name r.states
+    (report r.complete? "%s: %d reachable states, %d invariants%s%s" m.name r.states
             (length m.invariants)
+            (if r.outside (.. ", " r.outside " steps left the domain and were not followed") "")
             (if r.complete? "" (.. ", " r.failure (if r.name (.. " " r.name) ""))))
     (when (and (not r.complete?) r.mismatch) (print (runner.view r.mismatch)))
     (when (and (not r.complete?) r.path (not r.mismatch) (not= r.failure :limit))

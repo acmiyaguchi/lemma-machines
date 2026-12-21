@@ -1,5 +1,30 @@
 # Research journal
 
+## 2026-12-21 — Do queues cost anything at run time?
+
+We rewrote the [session mailbox](../examples/mailbox/README.md) from [fen](https://github.com/acmiyaguchi/fen/blob/b90274de/packages/core/src/fen/core/tasks/machine.fnl), which has two queues of lines and a queue of jobs.
+The native search found 4,332 reachable states with up to two items in each queue, and TLC found the same number.
+Apalache found no violation within four steps.
+Induction was not practical, because the domain has 147 million typed states.
+
+In a separate comparison over those states, fen's module and the generated Lua gave the same state and outputs for all 168,987 calls.
+That comparison leaves out fen's notices of queue lengths and its spawn and cleanup requests, which the runtime can derive from the other outputs.
+
+The generated step was faster than the handwritten one for each of the twelve calls we timed.
+
+| Call | Lines waiting | Handwritten | Generated |
+| --- | --- | --- | --- |
+| `cancel` | 2 | 1.4 µs, 1.1 kB | 0.7 µs, 0.7 kB |
+| `offer` | 2 | 2.4 µs, 1.7 kB | 2.1 µs, 1.7 kB |
+| `take` | 2 | 2.2 µs, 1.5 kB | 1.2 µs, 0.9 kB |
+| `cancel` | 200 | 8.3 µs, 5.2 kB | 0.7 µs, 0.7 kB |
+| `offer` | 200 | 9.2 µs, 5.7 kB | 5.1 µs, 5.8 kB |
+| `take` | 200 | 10.4 µs, 5.5 kB | 4.1 µs, 4.9 kB |
+
+The handwritten module copies every queue on each call, while the generated code copies only the one that changes.
+Part of the difference is that the handwritten one also builds the notices and keeps the text of each line.
+These are single runs on one machine with Lua 5.4.
+
 ## 2026-12-21 — Can a machine replace a Quint model?
 
 We rebuilt the parallel-run policy from [fen](https://github.com/acmiyaguchi/fen/tree/b90274de/spec/core/batch), which has a Fennel module, a Quint copy, a Quint model of the runtime and a test that ties the copies together.

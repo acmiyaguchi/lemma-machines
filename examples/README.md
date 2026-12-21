@@ -7,6 +7,7 @@ The [job runner](job-runner/machine.fnl) is a larger policy with bounded retries
 Check its model with `nix develop -c make models MACHINES=examples/job-runner`.
 
 The [batch run](batch/README.md) checks a shipped policy together with the runtime that calls it.
+The [session mailbox](mailbox/README.md) uses records and queues that have no limit in production.
 
 ## Five offline search examples
 

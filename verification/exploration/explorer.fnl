@@ -44,7 +44,9 @@
           (let [node {:state s : choice :prev ?prev}
                 bad (M.bad-invariant h s ?target)]
             (if bad (fail :invariant node bad)
-                (not (domain.contains? s)) (fail :escape node)
+                (not (domain.contains? s))
+                (if domain.open (set result.outside (+ 1 (or result.outside 0)))
+                    (fail :escape node))
                 (and ?limit (>= result.states ?limit)) (fail :limit node)
                 (do
                   (tset seen key true)

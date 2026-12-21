@@ -4,14 +4,32 @@
 (local ir (require :lemma-machines.ir))
 (local M {})
 
+(var given {})
 (fn expr [e]
   (case e.op
+    :queue "[]"
+    :push (let [[q & xs] (icollect [_ a (ipairs e.args)] (expr a))
+                of e.type.of]
+            (.. "(push " q " "
+                (if (= of.kind :record)
+                    (.. "{" (table.concat (icollect [i f (ipairs of.fields)]
+                                            (.. ":" f.name " " (. xs i))) " ") "}")
+                    (. xs 1)) ")"))
+    (where :item e.field) (.. "(let [item (at " (expr (. e.args 1)) " " (expr (. e.args 2))
+                              ")] item." e.field ")")
+    :item (.. "(at " (expr (. e.args 1)) " " (expr (. e.args 2)) ")")
+    :find (let [[q & captured] (icollect [_ a (ipairs e.args)] (expr a))
+                outer given]
+            (set given (collect [i p (ipairs e.params)] p.name (. captured i)))
+            (let [body (expr e.body)]
+              (set given outer)
+              (.. "(find [" e.item " " q "] " body ")")))
     :lit (if (= :string (type e.value)) (string.format "%q" e.value) (tostring e.value))
     :none "nil"
     :some (expr e.arg)
     :state (.. "state." e.field)
     :input (.. "input." e.field)
-    :var e.name
+    :var (or (. given e.name) e.name)
     _ (.. "(" (if (= e.op :call) e.name e.op) " "
           (table.concat (icollect [_ a (ipairs e.args)] (expr a)) " ") ")")))
 

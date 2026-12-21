@@ -98,7 +98,9 @@
             (assert.has_error #(wire.read :ir (.. "(lemma-ir 1 " (string.sub text 13)))
                               "noncanonical encoding")
             (assert.has_error #(wire.read :ir (.. "(lemma-ir 3 " (string.sub text 13)))
-                              "unsupported version 3")))))))
+                              "noncanonical encoding")
+            (assert.has_error #(wire.read :ir (.. "(lemma-ir 4 " (string.sub text 13)))
+                              "unsupported version 4")))))))
 
 (describe "version 2 replay"
   (fn []

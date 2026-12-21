@@ -33,13 +33,16 @@
   (literal (elaborate name [...])))
 
 ;; Types as data for the generated validator, with the text it reports.
-(fn field-table [fields]
+(var field-table nil)
+(set field-table (fn [fields]
   (collect [_ f (ipairs fields)]
     f.name (let [optional (= f.type.kind :option)
                  t (if optional f.type.of f.type)]
              {:kind t.kind : optional :text (ir.type-string f.type)
+              :item (when (= t.kind :queue) (. (field-table [{:name :item :type t.of}]) :item))
+              :fields (when (= t.kind :record) (field-table t.fields))
               :values (when t.values
-                        (collect [_ v (ipairs t.values)] v true))})))
+                        (collect [_ v (ipairs t.values)] v true))}))))
 
 (fn defmachine-checked [name ...]
   (let [m (elaborate name [...])
@@ -70,8 +73,16 @@
                             (and (> b# 0) (< a# (+ math.mininteger b#))))
                     (overflow#))
                   (- a# b#))
-           fits# (fn [t# v#]
+           fits# (fn fit# [t# v#]
                    (if (= v# nil) t#.optional
+                       (= t#.kind :queue)
+                       (and (= :table (type v#))
+                            (= (length v#) (accumulate [n# 0 _# (pairs v#)] (+ n# 1)))
+                            (accumulate [ok# true _# x# (ipairs v#)] (and ok# (fit# t#.item x#))))
+                       (= t#.kind :record)
+                       (and (= :table (type v#))
+                            (accumulate [ok# true k# f# (pairs t#.fields)] (and ok# (fit# f# (. v# k#))))
+                            (accumulate [ok# true k# (pairs v#)] (and ok# (not= nil (. t#.fields k#)))))
                        (= t#.kind :int) (= :integer (math.type v#))
                        (= t#.kind :bool) (= :boolean (type v#))
                        (and (= :string (type v#))

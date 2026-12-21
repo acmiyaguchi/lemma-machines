@@ -50,10 +50,20 @@
     :bool (= :boolean (type v))
     :enum (accumulate [ok false _ item (ipairs t.values)] (or ok (= v item)))))
 
-(fn extent [section field t x where]
+(var extent nil)
+(set extent (fn [section field t x where]
   (let [base (if (= t.kind :option) t.of t)
         params (= section :params)]
-    (if (f.list? x)
+    (if (= t.kind :queue)
+        (let [items (if (= t.of.kind :record) t.of.fields [{:name :item :type t.of}])
+              known (collect [_ i (ipairs items)] i.name i.type)]
+          (check where (and (= :table (type x)) (?. (getmetatable x) :keys)) (.. "expected queue bounds for " field))
+          (set known.length {:kind :int})
+          (collect [_ k (ipairs (. (getmetatable x) :keys))]
+            (do
+              (check where (. known k) (.. "unknown queue bound " field "." (tostring k)))
+              (values k (extent section (.. field "." k) (. known k) (. x k) where)))))
+        (f.list? x)
         (let [[_ lo hi] x]
           (arity x 2)
           (check where (and (= :range (head x where)) (= :int base.kind)
@@ -66,7 +76,7 @@
           (icollect [_ value (ipairs x)]
             (do
               (check where (compatible base value) (.. "invalid value for " field))
-              value))))))
+              value)))))))
 
 (fn bounds [m section clause]
   (arity clause 1)
@@ -75,7 +85,10 @@
         types {}
         out {}]
     (fn register [fields]
-      (each [_ field (ipairs fields)] (tset types field.name field.type)))
+      (each [_ field (ipairs fields)]
+        ;; One bound may cover every element of an array.
+        (tset types (ir.declared-name field) field.type)
+        (tset types field.name field.type)))
     (if (= section :input) (each [_ v (ipairs m.inputs)] (register v.fields))
         (register (. m section)))
     ;; The reader retains key order even when a repeated key overwrites a value.
@@ -110,6 +123,7 @@
           (check where (not (. seen op)) (.. "duplicate " op))
           (tset seen op true))
         (if section (tset env.bounds section (bounds m section x))
+            (= op :stop-outside) (do (arity x 0) (set env.bounds.stop-outside true))
             (= op :after-churn) (read-tags x env.exclude true false)
             (or (= op :weak-fair) (= op :strong-fair)) (read-tags x env.fair op false)
             (= op :assume) (do (arity x 1) (table.insert env.assume (formula m (. x 2) where)))
@@ -150,7 +164,13 @@
                   {: env :properties
                    (fcollect [i 2 (length checks)]
                      (let [key (name (. checks i) where)]
-                       (check where (. properties key) (.. "unknown property " key))))})))
+                       (let [p (check where (. properties key) (.. "unknown property " key))]
+                         ;; Runs that were cut short say nothing about what happens later.
+                         (check where (or (not env.domain.open) p.tag
+                                          (and (= :always (?. p :body :op))
+                                               (= :atom (. p.body.args 1 :op))))
+                                (.. key " needs runs that stay inside the domain, so it cannot use stop-outside"))
+                         p)))})))
             (do
               (check where (= 0 (length jobs)) "declaration after verify")
               (case op

@@ -133,6 +133,7 @@ The [language reference](docs/machine-language.md#unsupported) and [TypeScript c
 
 Model proofs cover the chosen domains and assumptions.
 The [batch example](examples/batch/README.md) shows when a machine can replace a handwritten Quint or TLA+ model and when it cannot.
+The [mailbox example](examples/mailbox/README.md) has queues with no limit in production and a small one in each check.
 The [Fennel verification grammar](docs/verification-grammar.md) supports finite temporal checks under explicit scheduling and fairness assumptions.
 Transition properties cover accepted steps, so a separate contract is needed to require acceptance.
 Nested temporal formulas can require exponentially many states.

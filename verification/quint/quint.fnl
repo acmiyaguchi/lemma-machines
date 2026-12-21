@@ -23,6 +23,7 @@
 ;; A state string field also ranges over every literal the machine stores in it.
 
 (local ir (require :lemma-machines.ir))
+(local domain (require :verification.domains.domain))
 
 (local M {})
 
@@ -90,6 +91,9 @@
 
 (fn qtype [t]
   (case t.kind
+    :queue (.. "List[" (qtype t.of) "]")
+    :record (.. "{ " (table.concat (icollect [_ f (ipairs t.fields)]
+                                     (.. (M.mangle f.name) ": " (qtype f.type))) ", ") " }")
     :int :int
     :bool :bool
     :option (.. :Opt (base t.of))
@@ -116,13 +120,46 @@
   (.. "\"" s "\""))
 
 (fn lit [v t]
-  (if (= v nil) (.. :None (base t.of))
+  (if (= t.kind :queue)
+      (.. "[" (table.concat (icollect [_ x (ipairs v)] (lit x t.of)) ", ") "]")
+      (= t.kind :record)
+      (.. "{ " (table.concat (icollect [_ f (ipairs t.fields)]
+                               (.. (M.mangle f.name) ": " (lit (. v f.name) f.type))) ", ") " }")
+      (= v nil) (.. :None (base t.of))
       (= t.kind :option) (.. :Some (base t.of) "(" (lit v t.of) ")")
       (= :string (type v)) (quote-str v)
       (tostring v)))
 
 (var named {})
 (var expr nil)
+(var root nil)
+(var fresh 0)
+
+(fn find [e args]
+  "The first match by a fold, which every backend of Quint supports."
+  (set fresh (+ fresh 1))
+  (let [n fresh
+        item (.. "item__" n)
+        found (.. "found__" n)
+        of (. e.args 1 :type :of)
+        vars (collect [i p (ipairs e.params)] p.name (. args (+ i 1)))]
+    (if (= of.kind :record)
+        (each [_ f (ipairs of.fields)] (tset vars (.. e.item "." f.name) (.. item "." (M.mangle f.name))))
+        (tset vars e.item item))
+    (.. "(" (. args 1) ".foldl({ next: 1, at: 0 }, (" found ", " item ") => { next: " found
+        ".next + 1, at: if (" found ".at == 0 and " (root e.body vars) ") " found ".next else "
+        found ".at }).at)")))
+
+(fn item [e args]
+  (set fresh (+ fresh 1))
+  (let [q (.. "queue__" fresh)
+        k (.. "index__" fresh)
+        value (.. q "[" k " - 1]" (if e.field (.. "." (M.mangle e.field)) ""))
+        of (. e.args 1 :type :of)
+        t (if e.field (accumulate [t nil _ f (ipairs of.fields)] (if (= f.name e.field) f.type t)) of)]
+    (.. "{ val " q " = " (. args 1) "  val " k " = " (. args 2) "  if (1 <= " k " and " k " <= "
+        q ".length()) " (if (= t.kind :option) value (.. :Some (base e.type.of) "(" value ")"))
+        " else None" (base e.type.of) " }")))
 
 (fn compute [e vars]
   (fn args []
@@ -144,6 +181,18 @@
                (.. :dflt (base (. e.args 1 :type :of)) "(" o ", " d ")"))
     :some? (.. :isSome (base (. e.args 1 :type :of)) "(" (. (args) 1) ")")
     :call (call (.. "h_" (M.mangle e.name)) (args))
+    :queue "[]"
+    :length (.. (. (args) 1) ".length()")
+    :remove (.. "queueRemove(" (table.concat (args) ", ") ")")
+    :push (let [xs (args)
+                of e.type.of]
+            (.. (. xs 1) ".append("
+                (if (= of.kind :record)
+                    (.. "{ " (table.concat (icollect [i f (ipairs of.fields)]
+                                             (.. (M.mangle f.name) ": " (. xs (+ i 1)))) ", ") " }")
+                    (. xs 2)) ")"))
+    :item (item e (args))
+    :find (find e (args))
     :if (let [parts (args)
               out ["("]]
           (for [i 1 (- (length parts) 1) 2]
@@ -156,25 +205,31 @@
 
 (set expr (fn [e vars] (or (. named e) (compute e vars))))
 
-(fn root [e vars]
+(set root (fn [e vars]
   "A whole expression, naming each value it uses more than once."
-  (let [order (ir.shared [e])]
+  (let [order (ir.shared [e])
+        outer named
+        prefix (.. "shared__" (if (next outer) (do (set fresh (+ fresh 1)) (.. fresh "_")) ""))]
     (if (= 0 (length order)) (expr e vars)
         (let [out ["{"]]
           (set named {})
           (each [k x (ipairs order)]
-            (table.insert out (.. "val shared__" k " = " (compute x vars)))
-            (tset named x (.. "shared__" k)))
+            (table.insert out (.. "val " prefix k " = " (compute x vars)))
+            (tset named x (.. prefix k)))
           (table.insert out (expr e vars))
           (table.insert out "}")
-          (set named {})
-          (table.concat out "  ")))))
+          (set named outer)
+          (table.concat out "  "))))))
 
 (fn option-types [m]
   "Option payload bases used anywhere in declarations."
   (let [seen {}]
     (fn note [t]
-      (when (= t.kind :option) (tset seen (base t.of) true)))
+      (case t.kind
+        :option (tset seen (base t.of) true)
+        ;; Reading an item that may not be there gives an option.
+        :record (each [_ f (ipairs t.fields)] (note f.type) (note {:kind :option :of f.type}))
+        :queue (if (= t.of.kind :record) (note t.of) (note {:kind :option :of t.of}))))
 
     (each [_ f (ipairs m.state)] (note f.type))
     (each [_ i (ipairs m.inputs)]
@@ -195,6 +250,7 @@
     :bool "false"
     :option (.. :None (base t.of))
     :enum (quote-str (. t.values 1))
+    :queue "[]"
     _ "\"\""))
 
 (fn domain-values [t spec what]
@@ -376,6 +432,7 @@
 (fn M.model [m domains ?source ?properties]
   "Quint text for machine m, checked over `domains`. ?properties are transition
    properties (verification/spec/parse.fnl) judged on every accepted input."
+  (set fresh 0)
   (let [module-name (camel m.name)
         names {}
         out []]
@@ -416,6 +473,10 @@
               (table.concat (icollect [_ n (ipairs output-order)]
                               (.. ", " (M.mangle n) ": " (qtype (. output-fields n)))))
               " }"))
+      (when (ir.queues? m)
+        (line "  pure def queueRemove(q: List[a], k: int): List[a] = "
+              "q.foldl({ next: 1, out: [] }, (acc, x) => { next: acc.next + 1, "
+              "out: if (acc.next == k) acc.out else acc.out.append(x) }).out"))
       (line "")
       (each [_ h (ipairs m.helpers)]
         (line "  "
@@ -512,7 +573,7 @@
         (each [_ i (ipairs m.inputs)]
           (let [own (collect [_ f (ipairs i.fields)] f.name f.type)
                 cols (icollect [_ f (ipairs i.fields)]
-                       (domain-values f.type (ir.field-bound domains.input f.name)
+                       (domain-values f.type (ir.field-bound domains.input f)
                                       (.. "input field " f.name)))]
             (each [_ row (ipairs (product cols))]
               (let [vals (collect [k f (ipairs i.fields)] f.name (. row k))]
@@ -528,15 +589,32 @@
               (table.concat inputs ",\n    ") ")"))
       ;; One value set per field. Apalache would enumerate their product, so
       ;; the model never builds the set of all typed states.
+      (local queues {})
       (each [_ f (ipairs m.state)]
-        (let [spec (ir.field-bound domains.state f.name)
+        (when (= f.type.kind :queue)
+          ;; Bound a queue by its length and its items, without listing queues.
+          (let [(lo hi fields) (domain.queue-bounds f.type (ir.field-bound domains.state f) f.name)
+                record? (= f.type.of.kind :record)
+                name (M.mangle f.name)]
+            (each [_ x (ipairs fields)]
+              (line "  pure val S_" name "_" (M.mangle x.name) ": Set[" (qtype x.type) "] = Set("
+                    (table.concat (domain-values x.type x.spec (.. f.name "." x.name)) ", ") ")"))
+            (line "  pure def in_" name "(q: " (qtype f.type) "): bool = and { " lo
+                  " <= q.length(), q.length() <= " hi ", q.indices().forall(k => and { "
+                  (table.concat (icollect [_ x (ipairs fields)]
+                                  (.. "q[k]" (if record? (.. "." (M.mangle x.name)) "") ".in(S_" name "_"
+                                      (M.mangle x.name) ")")) ", ") " }) }")
+            (tset queues f.name {: lo : hi : fields : record? : name}))))
+      (each [_ f (ipairs m.state)]
+       (when (not= f.type.kind :queue)
+        (let [spec (ir.field-bound domains.state f)
               t (if (= f.type.kind :option) f.type.of f.type)
               spec (if (= t.kind :str)
                        (merged-strings spec (ir.string-literals m f.name))
                        spec)]
           (line "  pure val S_" (M.mangle f.name) ": Set[" (qtype f.type) "] = Set("
                 (table.concat (domain-values f.type spec (.. "state field " f.name))
-                              ", ") ")")))
+                              ", ") ")"))))
       (line "  pure val LAST: Set[str] = Set(\"init\", \"stutter\", "
             (table.concat (icollect [_ a (ipairs m.actions)] (quote-str a.name))
                           ", ") ")")
@@ -587,13 +665,30 @@
       (line "")
       (line "  // Induction: start from any typed state that satisfies the invariants.")
       (line "  val inductiveInv = and { "
-            (table.concat (icollect [_ f (ipairs m.state)]
-                            (.. "s." (M.mangle f.name) ".in(S_" (M.mangle f.name) "), ")))
+            ;; A step may leave a domain with stop-outside, but not break a law.
+            (table.concat (icollect [_ f (ipairs (if domains.stop-outside [] m.state))]
+                            (if (. queues f.name)
+                                (.. "in_" (M.mangle f.name) "(s." (M.mangle f.name) "), ")
+                                (.. "s." (M.mangle f.name) ".in(S_" (M.mangle f.name) "), "))))
             "last.in(LAST), allInvariants }")
       (line "  action inductiveStart = {")
       (each [k f (ipairs m.state)]
-        (line "    nondet x" k " = S_" (M.mangle f.name) ".oneOf()"))
+        (case (. queues f.name)
+          q (do
+              (for [n 1 q.hi]
+                (each [j x (ipairs q.fields)]
+                  (line "    nondet x" k "_" n "_" j " = S_" q.name "_" (M.mangle x.name) ".oneOf()")))
+              (line "    nondet x" k "_size = " q.lo ".to(" q.hi ").oneOf()"))
+          _ (line "    nondet x" k " = S_" (M.mangle f.name) ".oneOf()")))
       (line "    nondet x0 = LAST.oneOf()")
+      (each [k f (ipairs m.state)]
+        (case (. queues f.name)
+          q (line "    val x" k ": " (qtype f.type) " = ["
+                  (table.concat (fcollect [n 1 q.hi]
+                    (if q.record?
+                        (.. "{ " (table.concat (icollect [j x (ipairs q.fields)]
+                                                 (.. (M.mangle x.name) ": x" k "_" n "_" j)) ", ") " }")
+                        (.. "x" k "_" n "_1"))) ", ") "].slice(0, x" k "_size)")))
       (line "    val start: State = { "
             (table.concat (icollect [k f (ipairs m.state)] (.. (M.mangle f.name) ": x" k)) ", ") " }")
       (line "    all { isDeterministic(start)"

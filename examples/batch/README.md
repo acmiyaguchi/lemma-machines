@@ -36,11 +36,12 @@ Nothing is copied by hand without a check.
 | Laws about history or an adversarial caller | A second machine and `--refines`, as here |
 | Eventual behavior with fairness per input, in a finite domain | A companion and `lemma-check` |
 | Safety at any depth within the domain | Exhaustive `lemma-check`, or induction with `lemma-verify`, which runs Quint and Apalache for you |
-| Sets, maps, unbounded lists or a spec with no Fennel counterpart | Quint or TLA+ |
+| Queues without a limit, checked up to a small length | A machine with a [queue](../mailbox/README.md) and `lemma-check` |
+| Maps with open-ended keys, whole histories or a spec with no Fennel counterpart | Quint or TLA+ |
 | Several processes with shared channels | One machine for the whole system as in [Chord](../chord/README.md), or Quint or TLA+ if that becomes unwieldy |
 | A result for every size, not only the domain | A proof by other means |
 
 `lemma-verify` proves ten steps of this system but rejects its laws as an induction, because they also allow states no run reaches.
 The exhaustive check does not need them to be inductive.
 
-You no longer write Quint or TLA+ for the first four rows, but both remain useful as independent checkers of the generated models.
+You no longer write Quint or TLA+ for the first five rows, but both remain useful as independent checkers of the generated models.

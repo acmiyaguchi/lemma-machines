@@ -16,6 +16,9 @@
 ;; Generated code reads one snapshot: every successor field is computed from
 ;; the unchanged pre-state, fields an action does not mention are copied, and
 ;; a fresh table is returned, so a step never mutates its argument.
+;; A queue is an ordinary Lua list. A step that changes one returns a copy, and
+;; an unchanged queue is the same list in both states. Nothing here limits its
+;; length: that bound belongs to the checkers' domains.
 ;; A machine that declares outputs also returns the list its action emits,
 ;; computed from that same snapshot before anything is returned.
 
@@ -36,6 +39,66 @@
         lazy (b.name :lazy)]
     (var bound {})
     (var expr nil)
+    (var sharing nil)
+    (local bindings [])
+    (local queue-functions {})
+
+    (fn queue-function [op]
+      "The one copying function for push or remove, defined when first used."
+      (when (not (. queue-functions op))
+        (let [name (b.name op)
+              q (b.name :queue)
+              x (b.name :item)
+              n (b.name :size)
+              out (b.name :out)
+              move (sym :table.move)
+              after (list (sym "+") x 1)]
+          (tset queue-functions op name)
+          (table.insert bindings name)
+          (table.insert bindings
+            (if (= op :push)
+                (list (sym :fn) (sequence q x)
+                      (list (sym :let) (sequence n (list (sym :length) q)
+                                                 out (list move q 1 n 1 (sequence)))
+                            (list (sym :tset) out (list (sym "+") n 1) x)
+                            out))
+                (list (sym :fn) (sequence q x)
+                      (list (sym :let) (sequence n (list (sym :length) q))
+                            (list (sym :if)
+                                  (list (sym :or) (list (sym :<) x 1) (list (sym :>) x n)) q
+                                  (list move q after n x
+                                        (list move q 1 (list (sym "-") x 1) 1 (sequence))))))))))
+      (. queue-functions op))
+
+    (fn find-function [e]
+      "A loop for one find, defined before the function that needs it."
+      (when (not (. queue-functions e))
+        (let [name (b.name :find)
+              q (b.name :queue)
+              x (b.name :item)
+              k (b.name :index)
+              at (b.name :at)
+              vars (collect [_ p (ipairs e.params)] p.name (b.name p.name))
+              arguments (icollect [_ p (ipairs e.params)] (. vars p.name))
+              of (. e.args 1 :type :of)]
+          (if (= of.kind :record)
+              (each [_ f (ipairs of.fields)] (tset vars (.. e.item "." f.name) (list dot x f.name)))
+              (tset vars e.item x))
+          (let [outer bound
+                _ (set bound {})
+                body (sharing [e.body] vars #(expr e.body vars))]
+            (set bound outer)
+            (tset queue-functions e name)
+            (table.insert bindings name)
+            (table.insert bindings
+              (list (sym :fn) (sequence q (table.unpack arguments))
+                    (list (sym :var) at 0)
+                    (list (sym :each) (sequence k x (list (sym :ipairs) q)
+                                                (sym :&until) (list (sym :not=) at 0))
+                          (list (sym :when) body (list (sym :set) at k)))
+                    at)))))
+      (. queue-functions e))
+
     (fn compute [e vars]
       (case e.op
         :lit e.value
@@ -49,6 +112,19 @@
         :some? (list (sym :not=) (sym :nil) (expr (. e.args 1) vars))
         :call (list (. helpers e.name)
                     (table.unpack (icollect [_ a (ipairs e.args)] (expr a vars))))
+        :queue (sequence)
+        :push (let [of e.type.of]
+                (list (queue-function :push) (expr (. e.args 1) vars)
+                      (if (= of.kind :record)
+                          (collect [i f (ipairs of.fields)]
+                            (let [a (. e.args (+ i 1))]
+                              (when (not= a.op :none) (values f.name (expr a vars)))))
+                          (expr (. e.args 2) vars))))
+        :remove (list (queue-function :remove) (expr (. e.args 1) vars) (expr (. e.args 2) vars))
+        :item (let [[q i] (icollect [_ a (ipairs e.args)] (expr a vars))]
+                (if e.field (list (sym "?.") q i e.field) (list dot q i)))
+        :find (list (find-function e)
+                    (table.unpack (icollect [_ a (ipairs e.args)] (expr a vars))))
         op (list (sym op)
                  (table.unpack (icollect [_ a (ipairs e.args)] (expr a vars))))))
     (set expr (fn [e vars]
@@ -56,7 +132,7 @@
                   use (use)
                   _ (compute e vars))))
 
-    (fn sharing [roots vars build]
+    (set sharing (fn [roots vars build]
       "build's form, inside bindings for the nodes `roots` use repeatedly."
       (let [order (ir.shared roots)
             outer bound]
@@ -80,7 +156,7 @@
               (each [_ f (ipairs fills)] (table.insert body f))
               (table.insert body (build))
               (set bound outer)
-              (list (table.unpack body))))))
+              (list (table.unpack body)))))))
 
     (fn record [fields value]
       "A fresh table with value(field) for each {: name : leaf}."
@@ -150,10 +226,12 @@
                (list (sym :values) (successor a) a.name (emitted a))
                (list (sym :values) (successor a) a.name)))))
 
-    (let [bindings [default
+    (do
+      (table.insert bindings default)
+      (table.insert bindings
                     (list (sym :fn) (sequence (sym :v) (sym :d))
                           (list (sym :if) (list (sym "=") (sym :v) (sym :nil))
-                                (sym :d) (sym :v)))]]
+                                (sym :d) (sym :v))))
       (when b.lazy
         (let [f (b.name :f) done (b.name :done) value (b.name :value)]
           (table.insert bindings lazy)
@@ -168,21 +246,22 @@
                                     value)))))
       (each [_ h (ipairs m.helpers)]
         (let [hs (b.name h.name)
-              params (collect [_ p (ipairs h.params)] p.name (b.name p.name))]
+              params (collect [_ p (ipairs h.params)] p.name (b.name p.name))
+              ;; Before the helper is bound, since a find in it adds a binding.
+              body (sharing [h.body] params #(expr h.body params))]
           (table.insert bindings hs)
           (table.insert bindings
                         (list (sym :fn)
                               (sequence (table.unpack (icollect [_ p (ipairs h.params)]
                                                         (. params p.name))))
-                              (sharing [h.body] params #(expr h.body params))))
+                              body))
           (tset helpers h.name hs)))
       (when (< 0 (length guard-functions))
-        (table.insert bindings guards)
-        (table.insert bindings
-                      (sequence (table.unpack
-                                 (icollect [_ a (ipairs guard-functions)]
-                                   (list (sym :fn) (sequence state input)
-                                         (sharing [a.guard] {} #(expr a.guard {}))))))))
+        (let [functions (icollect [_ a (ipairs guard-functions)]
+                          (list (sym :fn) (sequence state input)
+                                (sharing [a.guard] {} #(expr a.guard {}))))]
+          (table.insert bindings guards)
+          (table.insert bindings (sequence (table.unpack functions)))))
       (let [params (collect [_ p (ipairs m.params)] p.name (b.name p.name))
             init-body [(sym :fn)
                        (sequence (table.unpack (icollect [_ p (ipairs m.params)]

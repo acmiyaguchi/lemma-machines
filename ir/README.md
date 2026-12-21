@@ -1,6 +1,6 @@
 # Sequential machines and replay
 
-This page specifies version 1 and the [outputs](#version-2-outputs) that version 2 adds.
+This page specifies version 1, the [outputs](#version-2-outputs) that version 2 adds and the [queues](#version-3-queues) that version 3 adds.
 
 This format describes a deterministic transition function and a separate enabled-action query. A model checker supplies its own domains, bounds and search strategy. No solver or host syntax is part of the machine.
 
@@ -21,7 +21,7 @@ Helpers are pure and can see their typed parameters and earlier helpers. Only ac
 
 ```text
 document = (lemma-ir version machine) | (lemma-trace version trace)
-version  = 1 | 2
+version  = 1 | 2 | 3
 value    = true | false | integer | string | (seq value*) | (record entry+)
 entry    = (string value)
 ```
@@ -88,8 +88,32 @@ Outputs belong to a step and are not part of the state.
 Two steps may leave the same state and emit the same outputs, and a trace still records both events.
 Removing `outputs` and every `emit` gives a version 1 machine with the same transitions.
 
-The [Fennel codec](../hosts/fennel/src/lemma-machines/wire.fnl) reads and writes both versions, and the [checked Lua adapter](../hosts/fennel/lua.fnl) runs both.
-The Python and TypeScript hosts reject version 2 until an application there needs outputs.
+The [Fennel codec](../hosts/fennel/src/lemma-machines/wire.fnl) reads and writes every version, and the [checked Lua adapter](../hosts/fennel/lua.fnl) runs them.
+The Python and TypeScript hosts support version 1 only.
+
+## Version 3: queues
+
+A document uses version 3 exactly when a state field, output field, helper parameter or helper result is a queue.
+Outputs keep their version 2 form.
+
+| Record | Added fields |
+|---|---|
+| Type | kind is queue (of an item type), and an item type may be record (fields [field], sorted by name, scalar types only) |
+
+| Operation | Operands | Result |
+|---|---|---|
+| `queue` | none | An empty queue |
+| `push` | args [queue, one value per item field] | The queue with that item last |
+| `remove` | args [queue, index] | The queue without that item, or unchanged outside its range |
+| `length` | args [queue] | The number of items |
+| `item` | args [queue, index], field for a record item | An option, absent outside the range. An optional field stays one option. |
+| `find` | args [queue, captured values], params [field] for those values, item (the bound name) and body | The first index whose body is true, or 0 |
+
+A `find` body refers only to its params and to `item`, or `item.field` for a record, so nothing is shared across its boundary.
+It is evaluated in order and stops at the first match.
+No operation can fail.
+
+In a trace, the slot of a queue is a record with one entry, `queue`, whose items are scalars or slot sequences.
 
 ## Implementations and evidence
 

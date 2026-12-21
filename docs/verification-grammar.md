@@ -102,13 +102,14 @@ environment  = "(" "defenvironment" name clause* ")" ;
 clause       = "(" "parameters" bounds ")"
              | "(" "domain" bounds ")"
              | "(" "inputs" bounds ")"
+             | "(" "stop-outside" ")"
              | "(" "after-churn" tag+ ")"
              | "(" "schedule" "(" "drain" tag* ")" "(" "round-robin" tag+ ")" ")"
              | "(" "weak-fair" tag+ ")"
              | "(" "strong-fair" tag+ ")"
              | "(" "assume" formula ")" ;
 bounds       = "{" (keyword extent)* "}" ;
-extent       = "(" "range" integer integer ")" | "[" literal+ "]" ;
+extent       = "(" "range" integer integer ")" | "[" literal+ "]" | bounds ;
 
 property     = "(" "defproperty" name obligation ")" ;
 obligation   = formula | "(" "on" tag condition conclusion ")"
@@ -123,6 +124,8 @@ formula      = predicate
 ```
 
 `name` is a Fennel symbol, `keyword` is a keyword literal and `tag` is a keyword naming a declared input variant.
+A queue takes nested `bounds` with its `:length` and each item field, or `:item` for scalars.
+`stop-outside` stops exploring where a run [leaves the domain](machine-language.md#queues-and-unlimited-runs-in-a-domain), and allows only `on` rules and `always` of a predicate.
 `integer` is an integer literal and `literal` is a scalar constant compatible with the bounded field.
 `statement` imports the complete [machine statement rules](machine-language.md#statements), including declaration counts and name checks.
 `predicate` imports a boolean [invariant expression](machine-language.md#expressions) over the current state and pure helpers.

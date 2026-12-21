@@ -50,7 +50,8 @@
       (if (. seen e) (tset out e true)
           (do (tset seen e true)
               (each [_ a (ipairs (or e.args []))] (visit a))
-              (when e.arg (visit e.arg)))))
+              (when e.arg (visit e.arg))
+              (when e.body (visit e.body)))))
     (fn fields [xs] (each [_ f (ipairs xs)] (visit f.value)))
     (each [_ h (ipairs m.helpers)] (visit h.body))
     (each [_ r (ipairs m.init.requires)] (visit r))
@@ -85,6 +86,19 @@
       (error "integer overflow" 0))
     result))
 
+;; Queues are lists that no operation changes in place.
+(fn find-item [e env]
+  (let [q (eval (. e.args 1) env)
+        of (. e.args 1 :type :of)]
+    (accumulate [at 0 k item (ipairs q) &until (not= at 0)]
+      (let [vars (collect [i p (ipairs e.params)] p.name (eval (. e.args (+ i 1)) env))]
+        (if (= of.kind :record)
+            (each [_ f (ipairs of.fields)] (tset vars (.. e.item "." f.name) (. item f.name)))
+            (tset vars e.item item))
+        (if (eval e.body {: vars :shared env.shared :memo {}
+                          :checked env.checked :helpers env.helpers})
+            k 0)))))
+
 (set evaluate
      (fn [e env]
        (case e.op
@@ -109,6 +123,21 @@
            (eval a env))
          :not
          (not (eval (. e.args 1) env))
+         :queue []
+         :length (length (eval (. e.args 1) env))
+         :push (let [out (icollect [_ x (ipairs (eval (. e.args 1) env))] x)
+                     of e.type.of]
+                 (table.insert out (if (= of.kind :record)
+                                       (collect [i f (ipairs of.fields)]
+                                         f.name (eval (. e.args (+ i 1)) env))
+                                       (eval (. e.args 2) env)))
+                 out)
+         :remove (let [[q i] (args e env)]
+                   (icollect [k x (ipairs q)] (when (not= k i) x)))
+         :item (let [[q i] (args e env)
+                     x (. q i)]
+                 (if (= x nil) nil e.field (. x e.field) x))
+         :find (find-item e env)
          :if
          (let [n (length e.args)]
            (var out nil)
@@ -235,6 +264,13 @@
     :bool (= :boolean (type v))
     :str (= :string (type v))
     :enum (accumulate [ok false _ x (ipairs t.values)] (or ok (= x v)))
+    :queue (and (= :table (type v))
+                (= (length v) (accumulate [n 0 _ (pairs v)] (+ n 1)))
+                (accumulate [ok true _ x (ipairs v)] (and ok (fits? t.of x))))
+    :record (and (= :table (type v))
+                 (accumulate [ok true _ f (ipairs t.fields)] (and ok (fits? f.type (. v f.name))))
+                 (accumulate [ok true k (pairs v)]
+                   (and ok (accumulate [known false _ f (ipairs t.fields)] (or known (= k f.name))))))
     _ false))
 
 (fn field-problem [fields record what]

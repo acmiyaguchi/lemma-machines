@@ -22,7 +22,14 @@
     :bool (= :boolean (type value))
     :str (= :string (type value))
     :enum (accumulate [ok false _ item (ipairs t.values)] (or ok (= value item)))
-    :option (or (= nil value) (fits t.of value))))
+    :option (or (= nil value) (fits t.of value))
+    :queue (and (= :table (type value))
+                (= (length value) (accumulate [n 0 _ (pairs value)] (+ n 1)))
+                (accumulate [ok true _ x (ipairs value)] (and ok (fits t.of x))))
+    :record (and (= :table (type value))
+                 (accumulate [ok true _ f (ipairs t.fields)] (and ok (fits f.type (. value f.name))))
+                 (accumulate [ok true k (pairs value)]
+                   (and ok (accumulate [known false _ f (ipairs t.fields)] (or known (= k f.name))))))))
 
 (fn check [test] (when (not test) (error "malformed" 0)))
 

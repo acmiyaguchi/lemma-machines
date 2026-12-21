@@ -8,14 +8,14 @@ The proposal below would expose these concepts in the language.
 ## A small core with a richer surface
 
 The language should cover bounded, deterministic decisions that request effects.
-Parsing, unbounded collections, I/O and general computation belong in the host.
+Parsing, histories, text, I/O and general computation belong in the host.
 
 Keep few core meanings and rewrite conveniences into them.
-[Outputs](machine-language.md#outputs) are the only addition to the core, because a lost request cannot be observed in the state.
+[Outputs](machine-language.md#outputs) are in the core because a lost request cannot be observed in the state, and [queues](machine-language.md#queues) because their length is not known while compiling.
 
 | Concept | Proposed forms |
 | --- | --- |
-| Data | Scalars, enums, options and fixed arrays (shipped) |
+| Data | Scalars, enums, options, records, arrays and queues (shipped) |
 | Decisions | `on`, `choose`, `action` (shipped) |
 | Results | State update, `emit` (shipped) |
 | Reuse | `let`, `defn`, `for` (shipped) |
@@ -36,9 +36,9 @@ Rewriting the [turn policy](../examples/turn/machine.fnl) with them left its IR 
 See the [language reference](machine-language.md#fixed-ranges).
 [Chord](../examples/chord/corrected.fnl) was the test, and its two protocols are now plain declarations.
 
-Records are not included.
-Chord reads one attribute of many peers at a time, which one array per attribute already expresses.
-Reconsider them for an example that passes whole records around.
+Records, arrays indexed by name and queues ship too, and the [mailbox](../examples/mailbox/README.md) is the example that needed them.
+Records and named arrays rewrite to scalar fields.
+Queues are in the core, because a rewrite to a fixed array would put the checker's limit into production.
 
 `*` with a constant, `min`, `max`, `count` and `first` also rewrite to existing expressions.
 Conditional outputs needed one addition to the core, because a condition on an emission cannot be written as a fixed list.

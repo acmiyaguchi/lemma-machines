@@ -54,13 +54,24 @@
                   (tset out (decode (. v 1)) (decode (. v 2)))))))
         out)))
 
-;; Outputs need version 2. Everything else keeps its version 1 bytes, so each
-;; document has exactly one valid version.
+;; Outputs need version 2 and queues version 3. Everything else keeps its
+;; version 1 bytes, so each document has exactly one valid version.
+(fn queue-slot? [slots]
+  (accumulate [found false _ x (ipairs (or slots []))]
+    (or found (and (= :table (type x)) (not= nil x.queue)))))
+
+(fn event-version [e]
+  (if (or (queue-slot? e.pre) (queue-slot? e.post)
+          (accumulate [found false _ o (ipairs (or e.outputs []))]
+            (or found (queue-slot? o.args)))) 3
+      e.outputs 2
+      1))
+
 (fn version [kind data]
-  (if (= kind :ir) (if data.outputs 2 1)
+  (if (= kind :ir) (if (and data.state data.helpers (ir.queues? data)) 3 data.outputs 2 1)
       (= :table (type data.events))
       (accumulate [v 1 _ e (ipairs data.events)]
-        (if (and (= :table (type e)) e.outputs) 2 v))
+        (math.max v (if (= :table (type e)) (event-version e) 1)))
       1))
 
 (fn M.write [kind data]
@@ -74,19 +85,25 @@
     (assert (and (= 1 (length forms)) (fennel.list? form)
                  (= 3 (length form)) (= (.. "lemma-" kind) (tostring (. form 1)))
                  (= :number (type (. form 2)))) "unsupported envelope")
-    (assert (or (= 1 (. form 2)) (= 2 (. form 2)))
+    (assert (or (= 1 (. form 2)) (= 2 (. form 2)) (= 3 (. form 2)))
             (.. "unsupported version " (tostring (. form 2))))
     (let [data (decode (. form 3))]
       (assert (= text (M.write kind data)) "noncanonical encoding")
       data)))
 
-;; An option occupies one explicit slot even when absent in a Lua record.
+;; An option occupies one explicit slot even when absent in a Lua record. A
+;; queue is a labelled list, so no list of slots can be mistaken for one.
+(fn queue-items [t items convert]
+  (icollect [_ x (ipairs items)]
+    (if (= t.of.kind :record) (convert t.of.fields x) x)))
+
 (fn M.slots [fields record]
   (icollect [_ f (ipairs fields)]
     (let [v (. record f.name)]
       (if (= :option f.type.kind)
           (if (= nil v) [] [v])
-          (do (assert (not= nil v) (.. "missing " f.name)) v)))))
+          (do (assert (not= nil v) (.. "missing " f.name))
+              (if (= :queue f.type.kind) {:queue (queue-items f.type v M.slots)} v))))))
 
 ;; Outputs keep their order. Each names its kind and fills declared slots.
 (fn M.output-slots [m outputs]
@@ -101,6 +118,7 @@
               (assert (and (= :table (type (. xs i))) (<= (length (. xs i)) 1))
                       "invalid option")
               (. xs i 1))
+            (= :queue f.type.kind) (queue-items f.type (. xs i :queue) M.unpack-slots)
             (. xs i))))
 
 M

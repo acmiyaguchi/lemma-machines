@@ -43,8 +43,9 @@
           (let [s path.state
                 key (.. cursor "/" (wire.write :trace (wire.slots m.state s)))]
             (when (not (. ids key))
-              (assert (d.contains? s) (.. env.name ": domain escape " (runner.view s)))
-              (table.insert nodes {: path : cursor :edges [] :enabled {}})
+              (let [inside (d.contains? s)]
+                (assert (or inside d.open) (.. env.name ": domain escape " (runner.view s)))
+                (table.insert nodes {: path : cursor :edges [] :enabled {} :outside (not inside)}))
               (tset ids key (length nodes)))
             (. ids key)))
         (each [_ path (ipairs paths)]
@@ -53,7 +54,7 @@
         (each [_ node (ipairs nodes)]
           (let [edges [] enabled {}]
             (each [choice input (ipairs d.inputs)]
-              (when (not (. exclude input.type))
+              (when (not (or node.outside (. exclude input.type)))
                 (let [r (compared (diff.transition backend h handle node.path.state input))]
                   (assert r.enabled r.enabled-raised)
                   (assert (not r.overlap?) (.. "overlapping actions for " input.type))

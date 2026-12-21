@@ -1,0 +1,4 @@
+# from<TAB>to<TAB>expect<TAB>description
+:waiting left	:waiting state.waiting	inv_taken_lines_leave	a taken line stays in the queue
+:next (+ state.next 1)	:next (if (= input.from :remote) state.next (+ state.next 1))	inv_no_duplicates	two lines share a number
+(emit :taken {:line line :left left})	(when (= i 1) (emit :taken {:line line :left left}))	prop_a_taken_line_was_waiting	taking a line from the middle is not reported
