@@ -1,8 +1,8 @@
 # Chord ring maintenance
 
 A member can retain a live successor and still lose contact with the rest of the network.
-[The original protocol](machine.fnl) reproduces the two-ring failure in [Pamela Zave's Figure 8](https://pamelazave.com/chord-ccr.pdf).
-For the corrected protocol, [an independent graph walk](contract.fnl) finds one ordered ring reachable from every member in all 2,577 four-peer states and all 17,851 five-peer states reached from the starts below.
+[The original protocol](original.fnl) reproduces the two-ring failure in [Pamela Zave's Figure 8](https://pamelazave.com/chord-ccr.pdf).
+For the [corrected protocol](corrected.fnl), [an independent graph walk](contract.fnl) finds one ordered ring reachable from every member in all 2,577 four-peer states and all 17,851 five-peer states reached from the starts below.
 
 ## Run it
 
@@ -23,16 +23,17 @@ The separate [Alloy comparison](#alloy-comparison) needs the optional Nix shell.
 
 ## What a step means
 
-[The builder](machine.fnl) unrolls a fixed number of peers into ordinary `defmachine` integer fields and nullary input tags.
-The [domain](domain.fnl) supplies the initial rings and inclusive field bounds, using [the shared domain builder](../../verification/domains/domain.fnl).
-No machine-language extension is needed.
+Both protocols are ordinary `defmachine` files that use [fixed ranges and arrays](../../docs/machine-language.md#fixed-ranges).
+Each peer has a list in `succ`, a predecessor in `pred` and an input for every operation.
+[The loader](machine.fnl) changes one constant to select a variant and gives each field's bounds to [the shared domain builder](../../verification/domains/domain.fnl).
 The network is one sequential state machine.
 It models ring maintenance only, omitting fingers, routed lookup, keys and storage.
 
 Identifiers are 1 through `N` in clockwise order with wraparound.
 Zero denotes absence.
 The open interval from an ID to itself includes all other IDs.
-Each peer has a predecessor and `r` successor slots in priority order, with `head` first.
+Each peer has a predecessor and `r` successor slots in priority order.
+The first is called the head, and the second and third the backup and the tail.
 A nonzero head denotes membership.
 A pointer may refer to a failed peer.
 An observer follows the first live entry, even before the owner repairs a dead head.

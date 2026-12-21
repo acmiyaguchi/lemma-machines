@@ -18,7 +18,7 @@
       (values tag sender
               (when (and (or (= op :stabilize) (= op :follow))
                          (= 0 (. s (.. :mail actor))))
-                (. s (.. :head actor))))))
+                (. s (.. :succ actor "-1"))))))
   (assert (and (>= issued 1) (<= issued last.depth)) "missing issuing step")
   (let [(_ sender receiver) (event issued)]
     (assert receiver (.. "no notification at step " issued))

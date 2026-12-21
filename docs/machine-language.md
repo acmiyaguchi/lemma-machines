@@ -181,6 +181,8 @@ Statements may appear in any order, with one exception: a helper may call only h
 | `on` | `(on :kind condition body ...)` | Actions that share an input kind and a condition. See [decision trees](#decision-trees). |
 | `output` | `(output :kind {:field type ...})` | Optional. One per kind of [output](#outputs), with the same field rules as `input`. |
 | `invariant` | `(invariant name expr)` | Optional. A `bool` expression over `state` and helpers. |
+| `const` | `(const name value)` | Optional. An `int` or `bool` known while compiling. See [fixed ranges](#fixed-ranges). |
+| `for` | `(for [i low high ...] statement ...)` | Optional. Repeats `input`, `action`, `on` and `invariant` statements. |
 
 Helper, action and invariant names share one namespace and must be unique.
 Parameters and state fields are separate namespaces.
@@ -228,6 +230,66 @@ Print the rewritten machine to see the guards that run.
 nix develop -c fennel scripts/machines/export.fnl --expand examples/turn/machine.fnl
 ```
 
+### Fixed ranges
+
+`(const n 4)` names an integer or boolean that is known while compiling.
+Later constants may use earlier ones, and every other statement may use all of them.
+A constant expression uses literals, constants, indices, arithmetic, comparisons, `and`, `or`, `not` and `if`.
+A parameter or local name hides a constant with the same name.
+
+`for` repeats what follows it for each integer from a constant low bound to a constant high bound, both included.
+Several ranges nest from left to right, and a final `:when` keeps the combinations whose constant condition holds.
+
+| Where `for` appears | What it produces |
+| --- | --- |
+| Among machine statements | One copy of each enclosed statement |
+| In an `on` body or a `choose` branch | One copy of each enclosed form |
+| As an operand of `and` or `or` | One operand per element, or none for an empty range |
+| Anywhere else an expression may appear | An [array](#arrays) with one element per combination |
+
+Input kinds, action names and invariant names may be written as a sequence.
+Its strings and constant integers are joined with hyphens.
+
+```fennel
+(for [i 1 3 j 1 3 :when (not= i j)]
+  (input [:join i :via j])
+  (action [:do-join i :via j] [:join i :via j] guard {record}))
+```
+
+This declares six inputs from `join-1-via-2` to `join-3-via-2` and one action for each.
+Two copies with the same name are rejected as duplicates.
+
+An `if` whose condition is constant keeps only the chosen branch, so the other may use an index that would be out of range.
+The elaborator removes every constant and `for`, so the IR and all backends see only the copies.
+[`--expand`](#decision-trees) prints them.
+
+### Arrays
+
+`(array 3 int)` declares a state field with three elements, numbered from 1.
+The size is a positive constant and the element type is any type, including another array.
+Arrays are allowed only in `state`.
+
+| Form | Meaning |
+| --- | --- |
+| `(for [i 1 3] value)` | An array with a value for each index |
+| `(at array index)` | The element at a constant index, which must be in range |
+| `(at array index fallback)` | The element at any index, or `fallback` outside the range |
+| `(put array index value)` | A copy with one element replaced. A computed index outside the range changes nothing. |
+| `(= a b)`, `(not= a b)` | Comparison of every element of two arrays with the same size |
+
+A single value given to an array field or element fills it, so `{:mail 0}` clears every mailbox.
+`at`, `put` and `for` are reserved in expressions, so a helper with one of these names cannot be called.
+
+Each element becomes an ordinary scalar field.
+`succ` declared as `(array 2 (array 3 int))` is stored as `succ1-1` to `succ2-3`, and `mail` declared as `(array 2 int)` as `mail1` and `mail2`.
+Callers, traces, fixtures and models use these names.
+A declaration whose expanded names collide is rejected.
+An update writes only the elements that `put` could change.
+A computed `at` becomes a call to a generated helper such as `at-3`, which counts as a helper in the shared namespace.
+
+There are no record values.
+Use one array per attribute, as [Chord](../examples/chord/corrected.fnl) does for its peers.
+
 ### Types
 
 | Type | Values | Notes |
@@ -265,6 +327,8 @@ Guards, updates, `requires`, helper bodies and invariants use the same closed se
 | `(some? opt)` | whether the option is present |
 | `(helper arg ...)` | a `defn` helper call with the declared number of arguments |
 | `(let [name value ...] body)` | `body` with each name standing for its value |
+| `(for [i low high ...] value)` | an [array](#arrays), or operands of an enclosing `and` or `or` |
+| `(at array index fallback)`, `(put array index value)` | an array element and an updated array |
 
 Anything else is rejected, including `fn`, `do`, `set`, `tset`, `.`, `*`, `/`, `%`, unary `-`, table and sequence expressions, global functions and calls to other macros.
 Validation happens before expansion, so a nested macro never runs.
@@ -398,7 +462,7 @@ The host performs the effects and reports their results as later inputs.
 `step` returns a fresh table holding exactly the declared state fields, even when the update is empty.
 It never mutates its state or input argument and keeps no reference to either.
 Undeclared fields on the caller's state are not carried into the successor.
-All declared values are scalars, so the successor shares no mutable data with its arguments.
+Arrays are stored as scalar fields, so the successor shares no mutable data with its arguments.
 `enabled` returns a fresh list.
 The caller owns storage, sequencing, input validity and any I/O that follows a transition.
 
@@ -464,7 +528,7 @@ The generated model is checked over a finite domain from `domain.fnl`:
 | Key | Shape | Required for |
 | --- | --- | --- |
 | `:params` | `{name [values]}` | every `init` parameter; an option parameter also gets absent |
-| `:state` | `{field [lo hi]}` or `{field ["strings"]}` | every `int` state field, including options; a `str` field ranges over its listed strings plus the literals the machine stores in it, so its entry is needed only for values that come from inputs or parameters |
+| `:state` | `{field [lo hi]}` or `{field ["strings"]}` | every `int` state field, including options, where an array's name covers all its elements; a `str` field ranges over its listed strings plus the literals the machine stores in it, so its entry is needed only for values that come from inputs or parameters |
 | `:input` | `{field [lo hi]}` or `{field ["strings"]}` | every `int` and `str` input field, including options of them |
 | `:steps` | integer, default 10 | the simulation and bounded-check depth |
 
@@ -481,8 +545,8 @@ These are not part of the language today:
 
 - multiplication, division, modulo, unary minus, bit operations and string operations other than equality;
 - ordering comparisons on strings, enums, booleans or options;
-- records, sequences, maps, sets or nested options as values;
-- recursion, loops and higher-order functions;
+- records, sequences, maps, sets or nested options as values, and arrays outside `state`;
+- recursion, loops over anything but [fixed ranges](#fixed-ranges), and higher-order functions;
 - reading the input tag in a guard, or reading another input kind's fields;
 - effects, conditional or variable-length outputs, nondeterministic choice or composition of machines;
 - run-time checks of invariants;
@@ -515,7 +579,7 @@ fennel verification/machines/gen.fnl examples/<name>/machine.fnl examples/<name>
 
 `make check-machines` runs the Busted tests and [fixtures](#fixtures) before checking generated models.
 Its model step discovers direct declarations in `examples/*/machine.fnl` and `verification/fixtures/*/machine.fnl` unless `MACHINES` is set, and fails a machine without `domain.fnl`.
-The [Chord family](../examples/chord/README.md) builds its variants dynamically and runs through `make examples EXAMPLE=chord`.
+The [Chord family](../examples/chord/README.md) checks its declarations at several sizes and runs through `make examples EXAMPLE=chord`.
 For each direct machine it generates a model, simulates every invariant, proves the invariants inductive and bounded with Apalache, checks the model against the machine's fixture cases and checks each mutant.
 It needs `quint` and `apalache-mc` from `nix develop`, and is not part of `make check`.
 Generated models are temporary and never checked in.

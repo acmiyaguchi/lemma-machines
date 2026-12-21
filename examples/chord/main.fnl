@@ -15,9 +15,9 @@
         split (topology.inspect (. path 20 :state) 4 2)
         last (. path 22 :state)]
     (assert (= (lib.key first pair.m.state) (lib.key (pair.api.initial) pair.m.state)))
-    (assert (and v.structural (= (length v.ring) 4) (= second.backup1 1) (= second.backup3 3)))
+    (assert (and v.structural (= (length v.ring) 4) (= second.succ1-2 1) (= second.succ3-2 3)))
     (assert (and (= split.cycles 2) (= (. split.best 1) 1) (= (. split.best 3) 3)))
-    (assert (and (= last.head1 1) (= last.head3 3) (= last.backup1 last.backup3 0)))))
+    (assert (and (= last.succ1-1 1) (= last.succ3-1 3) (= last.succ1-2 last.succ3-2 0)))))
 
 (fn shortest [machine name depth]
   (let [start (os.clock)

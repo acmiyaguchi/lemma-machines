@@ -499,7 +499,7 @@
         (line "  pure val INPUTS: Set[Input] = Set(\n    "
               (table.concat inputs ",\n    ") ")"))
       (let [cols (icollect [_ f (ipairs m.state)]
-                   (let [spec (. (or domains.state {}) f.name)
+                   (let [spec (ir.state-bound domains.state f.name)
                          t (if (= f.type.kind :option) f.type.of f.type)
                          spec (if (= t.kind :str)
                                   (merged-strings spec

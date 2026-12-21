@@ -71,7 +71,7 @@
                  ":else must be the last")
         (rejects "(on :tick true (choose 1 (action a {})))" "choose condition expects bool, got int")
         (rejects "(on :tick true (action a :tick true {}))" "action inside on takes")
-        (rejects "(on :tick true (invariant a true))" "on accepts only action, choose and let")
+        (rejects "(on :tick true (invariant a true))" "on accepts only action, choose, let and for")
         (rejects "(on :tick true (action a {})) (action a :tick true {})" "duplicate name a")
         (rejects "(choose true (action a {}))" "unknown machine statement choose")))))
 

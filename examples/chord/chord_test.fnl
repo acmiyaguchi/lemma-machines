@@ -10,26 +10,26 @@
   (fn []
     (it "distinguishes an appendage from a second ring or a dead end"
       (fn []
-        (let [s {:head1 2 :backup1 0 :head2 1 :backup2 0
-                 :head3 1 :backup3 0 :head4 3 :backup4 0}
+        (let [s {:succ1-1 2 :succ1-2 0 :succ2-1 1 :succ2-2 0
+                 :succ3-1 1 :succ3-2 0 :succ4-1 3 :succ4-2 0}
               v (topology.inspect s 4 2)]
           (assert.same [1 2] v.ring)
           (assert.is_true v.structural)
-          (set s.head3 4)
+          (set s.succ3-1 4)
           (let [split (topology.inspect s 4 2)]
             (assert.are.equal 2 split.cycles)
             (assert.is_false split.structural))
-          (set s.head4 0)
+          (set s.succ4-1 0)
           (let [detached (topology.inspect s 4 2)]
             (assert.are.equal 1 detached.cycles)
             (assert.is_false detached.connected)
             (assert.is_false detached.structural))
-          (set s.backup3 1)
+          (set s.succ3-2 1)
           (assert.is_true (. (topology.inspect s 4 2) :structural)))))
     (it "rejects a single ring in the wrong order"
       (fn []
-        (let [v (topology.inspect {:head1 3 :backup1 0 :head2 1 :backup2 0
-                                   :head3 2 :backup3 0 :head4 0 :backup4 0} 4 2)]
+        (let [v (topology.inspect {:succ1-1 3 :succ1-2 0 :succ2-1 1 :succ2-2 0
+                                   :succ3-1 2 :succ3-2 0 :succ4-1 0 :succ4-2 0} 4 2)]
           (assert.are.equal 1 v.cycles)
           (assert.is_true v.connected)
           (assert.is_false v.ordered)
@@ -47,7 +47,7 @@
       (fn []
         (let [s (m.api.initial)]
           (assert.same [1 3 4 5] (. (topology.inspect s 5 3) :principals))
-          (set s.tail1 1)
+          (set s.succ1-3 1)
           (let [v (topology.inspect s 5 3)]
             (assert.is_true v.structural)
             (assert.same [1 3 4] v.principals)
@@ -59,7 +59,7 @@
               joined (m.api.step s {:type :join-2-via-1})]
           (assert.same [] (m.api.enabled s {:type :fail-1}))
           (assert.same [] (m.api.enabled s {:type :join-2-via-4}))
-          (assert.same [3 4 5 1] [joined.head2 joined.backup2 joined.tail2 joined.pred2])
+          (assert.same [3 4 5 1] [joined.succ2-1 joined.succ2-2 joined.succ2-3 joined.pred2])
           (assert.same [] (m.api.enabled joined {:type :fail-1}))
           (assert.same [:do-fail-2] (m.api.enabled joined {:type :fail-2}))
           (assert.same s (m.api.step joined {:type :fail-2})))))
@@ -71,7 +71,7 @@
               s response.state]
           (assert.are.equal 7 pending.state.mail1)
           (assert.same [] (m.api.enabled pending.state {:type :stabilize-1}))
-          (assert.same [3 4 5 0 1] [s.head1 s.backup1 s.tail1 s.mail1 s.mail3])
+          (assert.same [3 4 5 0 1] [s.succ1-1 s.succ1-2 s.succ1-3 s.mail1 s.mail3])
           (assert.are.equal 1 (. (history.step m response :notify-3) :state :pred3)))))
     (it "wraps a dead head's replacement padding through the least identifier"
       (fn []
@@ -81,7 +81,7 @@
               failed (history.step m full :fail-3)
               s (. (history.step m failed :stabilize-2) :state)]
           (assert.is_true (. (topology.inspect full.state 5 3) :ideal))
-          (assert.same [4 5 1 2] [s.head2 s.backup2 s.tail2 s.mail4]))))
+          (assert.same [4 5 1 2] [s.succ2-1 s.succ2-2 s.succ2-3 s.mail4]))))
     (it "delivers in tick order and rejects a forged action with an unchanged state"
       (fn []
         (let [(node ticks rounds) (network.schedule m)

@@ -1,5 +1,17 @@
 # Research journal
 
+## 2026-12-21 — Can Chord be an ordinary declaration?
+
+Chord used to join strings into a machine with fields such as `head1`.
+The [original](../examples/chord/original.fnl) and [corrected](../examples/chord/corrected.fnl) protocols now use [`for` and arrays](machine-language.md#fixed-ranges).
+Before removing the old builder we compared every query on the corrected protocols' 2,577 and 17,851 reachable states.
+We also compared 216,036 queries on each original variant, which covers part of its state space.
+Enabled actions and successors agreed after renaming fields.
+
+The first draft of the corrected protocol added a liveness test to the first query.
+The comparison found it at once, although the draft still elaborated and compiled.
+The real protocol checks that peer on the second query.
+
 ## 2026-12-20 — Can the same approach work without Lisp macros?
 
 We chose to keep machine declarations in the programmer’s host language.

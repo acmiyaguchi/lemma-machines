@@ -43,6 +43,7 @@
                                      " ") ")")
     :option (.. "(option " (M.type-string t.of) ")")
     :strlit (string.format "%q" t.value)
+    :array (.. "(array " t.size " " (M.type-string t.of) ")")
     k k))
 
 (fn same? [a b]
@@ -128,7 +129,158 @@
         (table.sort keys)
         (icollect [_ k (ipairs keys)] [k (. tbl k)])))
 
-    (fn coerce [node target where what]
+    ;; ----- Fixed ranges and arrays --------------------------------------------
+    ;; Constants and for indices are known while elaborating. An array is a
+    ;; vector node that exists only here: its elements become scalar fields,
+    ;; so no later stage sees an array, an index or a loop.
+
+    (fn extend [env changes]
+      (let [out (collect [k v (pairs env)] k v)]
+        (each [k v (pairs changes)] (tset out k v))
+        out))
+
+    (fn rebind [scope name value]
+      (let [out (collect [k v (pairs (or scope {}))] k v)]
+        (tset out name value)
+        out))
+
+    (fn static [x env]
+      "The value of a form built from constants, indices and literals, and
+       whether it mentions a constant or index. nil when it is not static."
+      (fn both-int [a b] (and (= :integer (math.type a)) (= :integer (math.type b))))
+      (case (type x)
+        :number (values (when (= :integer (math.type x)) x) false)
+        :boolean (values x false)
+        :table
+        (if (sym? x)
+            (let [name (tostring x)]
+              (if (and env.lets (not= nil (. env.lets name))) nil
+                  (let [v (. (or env.consts {}) name)]
+                    (values v (not= nil v)))))
+            (and (list? x) (sym? (. x 1)) (= nil (. env.helpers (tostring (. x 1)))))
+            (let [op (tostring (. x 1))
+                  n (length x)]
+              (if (or (= op :and) (= op :or))
+                  (do
+                    (var out (= op :and))
+                    (var used false)
+                    (for [i 2 n &until (or (= out nil) (not= out (= op :and)))]
+                      (let [(v touched) (static (. x i) env)]
+                        (set used (or used touched))
+                        (set out (when (= :boolean (type v)) v))))
+                    (values (when (> n 2) out) used))
+                  (= op :if)
+                  (do
+                    (var out nil)
+                    (var used false)
+                    (var done (or (< n 4) (not= 0 (% n 2))))
+                    (for [i 2 n 2 &until done]
+                      (let [(c touched) (static (. x i) env)]
+                        (set used (or used touched))
+                        (if (= i n) (do (set out c) (set done true))
+                            (= c true) (let [(v more) (static (. x (+ i 1)) env)]
+                                         (set used (or used more))
+                                         (set out v)
+                                         (set done true))
+                            (not= c false) (set done true))))
+                    (values out used))
+                  (= op :not)
+                  (let [(v touched) (static (. x 2) env)]
+                    (values (when (and (= n 2) (= :boolean (type v))) (not v)) touched))
+                  (= n 3)
+                  (let [(a ta) (static (. x 2) env)
+                        (b tb) (static (. x 3) env)
+                        v (if (or (= a nil) (= b nil)) nil
+                              (and (or (= op "=") (= op :not=)) (= (type a) (type b)))
+                              (= (= a b) (= op "="))
+                              (not (both-int a b)) nil
+                              (case op
+                                :< (< a b)
+                                :<= (<= a b)
+                                :> (> a b)
+                                :>= (>= a b)
+                                ;; Leave overflow to run time, where it is defined.
+                                "+" (let [r (+ a b)] (when (= (< r a) (< b 0)) r))
+                                "-" (let [r (- a b)] (when (= (> r a) (< b 0)) r))))]
+                    (values v (or ta tb)))))))) 
+
+    (fn constant [x env kind where what]
+      (let [v (pick-values 1 (static x env))]
+        (when (not (if (= kind :int) (= :integer (math.type v)) (= kind (type v))))
+          (fail where (.. what " must be a constant " kind)))
+        v))
+
+    (fn ranges [seq env where visit]
+      "Call visit with env extended for each choice of [i lo hi ... :when test]."
+      (when (or (not (sequence? seq)) (< (length seq) 3))
+        (fail where "for needs [index low high ...]"))
+      (fn go [p env]
+        (let [x (. seq p)]
+          (if (= x nil) (visit env)
+              (= x :when)
+              (do
+                (when (not= (length seq) (+ p 1))
+                  (fail where ":when takes one condition and comes last"))
+                (when (constant (. seq (+ p 1)) env :boolean where ":when") (visit env)))
+              (let [name (sym-name x where "for index")]
+                (when (or (= name :nil) (string.find name "[.&]"))
+                  (fail where (.. "for cannot bind " name)))
+                (when (= nil (. seq (+ p 2)))
+                  (fail where "for needs [index low high ...]"))
+                (for [i (constant (. seq (+ p 1)) env :int where "for bound")
+                        (constant (. seq (+ p 2)) env :int where "for bound")]
+                  (go (+ p 3) (extend env {:consts (rebind env.consts name i)
+                                           :lets (rebind env.lets name nil)})))))))
+      (go 1 env))
+
+    (fn label [x env where what]
+      "A name or tag: written out, or [part ...] joined with hyphens where a
+       string part is literal and any other part is a constant integer."
+      (if (sequence? x)
+          (table.concat (fcollect [i 1 (length x)]
+                          (let [part (. x i)]
+                            (if (= :string (type part)) part
+                                (tostring (constant part env :int where
+                                                    (.. what " part"))))))
+                        "-")
+          x))
+
+    (fn vector [items of where]
+      {:op :vector : items :type {:kind :array :size (length items) : of} :at where})
+
+    (var coerce nil)
+
+    (fn fit [node target where what]
+      "Coerce node, filling every element of an array from one scalar."
+      (if (not= target.kind :array) (coerce node target where what)
+          (= node.op :vector)
+          (do
+            (when (not= target.size (length node.items))
+              (fail where (.. what " expects " (M.type-string target) ", got "
+                              (M.type-string node.type))))
+            (vector (icollect [_ x (ipairs node.items)] (fit x target.of where what))
+                    target.of where))
+          (vector (fcollect [_ 1 target.size] (fit node target.of where what))
+                  target.of where)))
+
+    (fn flatten [name t visit]
+      "Visit the scalar fields of a declared field: succ becomes succ1-1, ..."
+      (fn go [prefix t path]
+        (if (= t.kind :array)
+            (for [i 1 t.size]
+              (go (.. prefix (if (= 0 (length path)) "" "-") i) t.of
+                  (let [p (icollect [_ x (ipairs path)] x)] (table.insert p i) p)))
+            (visit prefix t path)))
+      (go name t []))
+
+    (fn state-node [name t where ?separator]
+      (if (= t.kind :array)
+          (vector (fcollect [i 1 t.size]
+                    (state-node (.. name (or ?separator "") i) t.of where "-"))
+                  t.of where)
+          {:op :state :field name :type t :at where}))
+
+    (set coerce (fn [node target where what]
       "Check node fits target and make option construction explicit."
       (when (not (assignable? target node.type))
         (fail where (.. what " expects " (M.type-string target) ", got "
@@ -137,7 +289,7 @@
           {:op :none :type target :at node.at}
           (and (= target.kind :option) (not= node.type.kind :option))
           {:op :some :arg node :type target :at node.at}
-          node))
+          node)))
 
     (var elab nil)
 
@@ -174,6 +326,9 @@
             (root field) (string.match name "^([^.]+)%.([^.]+)$")]
         (if (= name :nil) {:op :none :type NONE :at where}
             (and env.lets (. env.lets name)) (. env.lets name)
+            (and env.consts (not= nil (. env.consts name)))
+            (let [value (. env.consts name)]
+              {:op :lit : value :type (if (= :boolean (type value)) BOOL INT) :at where})
             (and env.observation (. env.vars name))
             {:op :var : name :type (. env.vars name) :at where}
             root
@@ -183,7 +338,7 @@
                          (fail where "state is not available here"))
                        (when (not t)
                          (fail where (.. "undeclared state field " field)))
-                       {:op :state : field :type t :at where})
+                       (state-node field t where))
               :input (let [t (and env.input (. env.input field))]
                        (when (not env.input)
                          (fail where "input is not available here"))
@@ -212,8 +367,129 @@
           (let [name (sym-name (. seq i) where "let name")]
             (when (or (= name :nil) (string.find name "[.&]"))
               (fail where (.. "let cannot bind " name)))
-            (tset lets name (elab (. seq (+ i 1)) inner where))))
+            ;; A static value stays static, so it can still index an array.
+            (let [(v touched) (static (. seq (+ i 1)) inner)
+                  known (and touched (not= v nil))]
+              (tset lets name (when (not known) (elab (. seq (+ i 1)) inner where)))
+              (set inner.consts (rebind inner.consts name (when known v))))))
         inner))
+
+    (fn loop [form env where]
+      "The elements of an expression (for [...] value)."
+      (when (not= 3 (length form))
+        (fail where "for takes ranges and one expression"))
+      (let [items []]
+        (ranges (. form 2) env where
+                #(table.insert items (elab (. form 3) $1 where)))
+        items))
+
+    (fn loop? [x]
+      (and (list? x) (sym? (. x 1)) (= :for (tostring (. x 1)))))
+
+    (fn connective [op form env where]
+      "and/or whose operands may be static or a for. Static operands vanish or
+       decide the result, and a for contributes one operand per element."
+      (let [neutral (= op :and)
+            args []]
+        (var decided false)
+        (var special false)
+        (for [i 2 (length form) &until decided]
+          (let [x (. form i)
+                (v touched) (static x env)]
+            (if (and touched (not= v nil))
+                (do
+                  (set special true)
+                  (when (not= :boolean (type v))
+                    (fail where (.. op " expects bool, got int")))
+                  (when (not= v neutral) (set decided true)))
+                (loop? x)
+                (do
+                  (set special true)
+                  (each [_ item (ipairs (loop x env where))]
+                    (let [e (expect item BOOL where op)]
+                      (if (and (= e.op :lit) (= e.value neutral)) nil
+                          (= e.op :lit) (set decided true)
+                          (table.insert args e)))))
+                (table.insert args (expect (elab x env where) BOOL where op)))))
+        (if (and special decided) {:op :lit :value (not neutral) :type BOOL :at where}
+            (and special (= 0 (length args))) {:op :lit :value neutral :type BOOL :at where}
+            (and special (= 1 (length args))) (. args 1)
+            {: op : args :type BOOL :at where})))
+
+    (fn lookup [size t env where]
+      "The generated helper that reads element index of a vector of scalars."
+      (when (not env.lift) (fail where "a computed index is not available here"))
+      (env.lift (.. "at-" size "-" (M.type-string t)) size
+        (fn [name]
+          (let [var-of (fn [name t] {:op :var : name :type t :at where})
+                params [{:name :index :type INT} {:name :fallback :type t}]
+                parts []]
+            (for [i 1 size]
+              (table.insert params {:name (.. :v i) :type t})
+              (table.insert parts {:op "=" :args [(var-of :index INT)
+                                                  {:op :lit :value i :type INT :at where}]
+                                   :type BOOL :at where})
+              (table.insert parts (var-of (.. :v i) t)))
+            (table.insert parts (var-of :fallback t))
+            {: name : params :body {:op :if :args parts :type t :at where} :type t :at where}))))
+
+    (fn array-arg [form env where op]
+      (let [a (elab (. form 2) env where)]
+        (when (not= a.op :vector)
+          (fail where (.. op " expects an array, got " (M.type-string a.type))))
+        a))
+
+    (fn read-at [form env where]
+      (when (or (< (length form) 3) (> (length form) 4))
+        (fail where "at takes an array, an index and an optional fallback"))
+      (let [{: items :type {: size :of t}} (array-arg form env where :at)
+            i (pick-values 1 (static (. form 3) env))
+            fallback (when (= 4 (length form))
+                       (fit (elab (. form 4) env where) t where "at fallback"))]
+        (if (= :integer (math.type i))
+            (or (?. items i) fallback
+                (fail where (.. "index " i " is outside 1 to " size)))
+            (let [index (expect (elab (. form 3) env where) INT where "at index")]
+              (when (not fallback) (fail where "a computed index needs a fallback"))
+              (fn pick [items fallback t]
+                (if (= t.kind :array)
+                    (vector (fcollect [k 1 t.size]
+                              (pick (icollect [_ x (ipairs items)] (. x.items k))
+                                    (. fallback.items k) t.of)) t.of where)
+                    (let [args [index fallback]]
+                      (each [_ x (ipairs items)] (table.insert args (coerce x t where :at)))
+                      {:op :call :name (lookup size t env where) : args :type t :at where})))
+              (pick items fallback t)))))
+
+    (fn write-at [form env where]
+      (when (not= 4 (length form)) (fail where "put takes an array, an index and a value"))
+      (let [{: items :type {: size :of t}} (array-arg form env where :put)
+            value (fit (elab (. form 4) env where) t where "put value")
+            i (pick-values 1 (static (. form 3) env))]
+        (if (= :integer (math.type i))
+            (do
+              (when (or (< i 1) (> i size))
+                (fail where (.. "index " i " is outside 1 to " size)))
+              (vector (icollect [k x (ipairs items)] (if (= k i) value x)) t where))
+            (let [index (expect (elab (. form 3) env where) INT where "put index")]
+              (fn choose [k new old t]
+                (if (= t.kind :array)
+                    (vector (fcollect [m 1 t.size]
+                              (choose k (. new.items m) (. old.items m) t.of)) t.of where)
+                    {:op :if :type t :at where
+                     :args [{:op "=" :args [index {:op :lit :value k :type INT :at where}]
+                             :type BOOL :at where}
+                            new (coerce old t where :put)]}))
+              (vector (icollect [k x (ipairs items)] (choose k value x t)) t where)))))
+
+    (fn same-elements [a b where]
+      (let [args []]
+        (fn go [a b]
+          (if (and (= a.op :vector) (= b.op :vector) (= (length a.items) (length b.items)))
+              (each [k x (ipairs a.items)] (go x (. b.items k)))
+              (table.insert args (comparison "=" a b where))))
+        (go a b)
+        (if (= 1 (length args)) (. args 1) {:op :and : args :type BOOL :at where})))
 
     (set elab
          (fn [x env outer]
@@ -231,17 +507,26 @@
                                 n (- (length x) 1)]
                             (when (not op)
                               (fail where "call head must be a symbol"))
-                            (if (or (= op :and) (= op :or))
+                            (if (let [(v touched) (static x env)]
+                                  (and touched (not= v nil)))
+                                (let [value (pick-values 1 (static x env))]
+                                  {:op :lit : value :at where
+                                   :type (if (= :boolean (type value)) BOOL INT)})
+                                (or (= op :and) (= op :or))
                                 (do
-                                  (when (< n 2)
+                                  (when (and (< n 2) (not (and (= n 1) (loop? (. x 2)))))
                                     (fail where
                                           (.. op " needs at least two operands")))
-                                  {: op
-                                   :args (icollect [_ a (ipairs (args-of x env
-                                                                         where))]
-                                           (expect a BOOL where op))
-                                   :type BOOL
-                                   :at where})
+                                  (connective op x env where))
+                                (= op :for)
+                                (let [items (loop x env where)
+                                      t (accumulate [t (?. items 1 :type) _ e (ipairs items)]
+                                          (or (and t (join t e.type))
+                                              (fail where "for elements have unrelated types")))]
+                                  (when (not t) (fail where "for has no elements"))
+                                  (vector items t where))
+                                (= op :at) (read-at x env where)
+                                (= op :put) (write-at x env where)
                                 (= op :not)
                                 (do
                                   (when (not= n 1)
@@ -255,8 +540,13 @@
                                 (do
                                   (when (not= n 2)
                                     (fail where (.. op " takes two operands")))
-                                  (comparison op (elab (. x 2) env where)
-                                              (elab (. x 3) env where) where))
+                                  (let [a (elab (. x 2) env where)
+                                        b (elab (. x 3) env where)]
+                                    (if (and (= a.op :vector) (= b.op :vector))
+                                        (let [e (same-elements a b where)]
+                                          (if (= op "=") e
+                                              {:op :not :args [e] :type BOOL :at where}))
+                                        (comparison op a b where))))
                                 (. COMPARE op)
                                 (do
                                   (when (not= n 2)
@@ -282,7 +572,22 @@
                                   (when (or (< n 3) (= 0 (% n 2)))
                                     (fail where
                                           "if needs condition/value pairs and a final else"))
-                                  (let [parts (args-of x env where)
+                                  ;; A static condition selects its branch here, so
+                                  ;; the others may be meaningless for this index.
+                                  (let [parts []
+                                        _ (do
+                                            (var done false)
+                                            (for [i 2 n 2 &until done]
+                                              (let [(c touched) (static (. x i) env)
+                                                    known (and touched (= :boolean (type c)))]
+                                                (when (not (and known (not c)))
+                                                  (when (not known)
+                                                    (table.insert parts (elab (. x i) env where)))
+                                                  (table.insert parts (elab (. x (+ i 1)) env where))
+                                                  (when known (set done true)))))
+                                            (when (not done)
+                                              (table.insert parts (elab (. x (+ n 1)) env where))))
+                                        n (length parts)
                                         branches (fcollect [i 2 n 2]
                                                    (. parts i))
                                         _ (table.insert branches (. parts n))
@@ -290,14 +595,15 @@
                                             (or (and t (join t b.type))
                                                 (fail where
                                                       "if branches have unrelated types")))]
-                                    {: op
+                                    (if (= n 1) (. parts 1)
+                                     {: op
                                      :args (icollect [i p (ipairs parts)]
                                              (if (and (= 1 (% i 2)) (< i n))
                                                  (expect p BOOL where
                                                          "if condition")
                                                  (coerce p t where "if branch")))
                                      :type t
-                                     :at where}))
+                                     :at where})))
                                 (= op :default)
                                 (do
                                   (when (not= n 2)
@@ -357,7 +663,7 @@
                t (fail where (.. "unsupported value of type " t))))))
     ;; ----- Declarations -------------------------------------------------------
 
-    (fn type-form [x where]
+    (fn type-form [x where ?env]
       (if (sym? x)
           (case (tostring x)
             :int INT
@@ -379,17 +685,23 @@
                         (when (= t.kind :option)
                           (fail where "nested options are not supported"))
                         (option t)))
+            :array (do
+                     (when (not ?env) (fail where "arrays are allowed only in state fields"))
+                     (when (not= 3 (length x)) (fail where "array takes a size and a type"))
+                     (let [size (constant (. x 2) ?env :int where "array size")]
+                       (when (< size 1) (fail where "array size must be positive"))
+                       {:kind :array : size :of (type-form (. x 3) where ?env)}))
             name (fail where (.. "unknown type constructor " name)))
           (fail where "malformed type")))
 
-    (fn fields-form [tbl where what]
+    (fn fields-form [tbl where what ?env]
       (when (not (record? tbl))
         (fail where (.. what " must be a table of field types")))
       (icollect [_ [k v] (ipairs (kv-pairs tbl))]
         (do
           (when (= k :type)
             (fail where "the field name type is reserved for the input tag and the output tag"))
-          {:name k :type (type-form v (at tbl where))})))
+          {:name k :type (type-form v (at tbl where) ?env)})))
 
     (fn typed-params [seq where]
       (when (not (sequence? seq))
@@ -406,10 +718,19 @@
     (fn record-form [tbl env where what ?decl]
       (when (not (record? tbl))
         (fail where (.. what " must be a record literal")))
-      (icollect [_ [k v] (ipairs (kv-pairs tbl))]
-        (let [t (. (or ?decl env.state-decl) k)]
-          (when (not t) (fail where (.. what " sets undeclared field " k)))
-          {:field k :value (coerce (elab v env where) t where (.. "field " k))})))
+      (let [out []]
+        (each [_ [k v] (ipairs (kv-pairs tbl))]
+          (let [t (. (or ?decl env.state-decl) k)]
+            (when (not t) (fail where (.. what " sets undeclared field " k)))
+            (let [value (fit (elab v env where) t where (.. "field " k))]
+              (flatten k t
+                (fn [field _ path]
+                  (let [e (accumulate [e value _ i (ipairs path)] (. e.items i))]
+                    ;; An element copied from itself is an unmentioned field.
+                    (when (not (and (< 0 (length path)) (= e.op :state) (= e.field field)))
+                      (table.insert out {: field :value e}))))))))
+        (table.sort out #(< $1.field $2.field))
+        out))
 
     ;; ----- Outputs ------------------------------------------------------------
 
@@ -470,6 +791,10 @@
           1 (. args 1)
           _ {:op :and : args :type BOOL :at where})))
 
+    (fn action-name [x env where]
+      (if (sequence? x) (label x env where "action name")
+          (sym-name x where "action name")))
+
     (fn with [conditions c]
       (let [out (icollect [_ x (ipairs conditions)] x)]
         (table.insert out c)
@@ -479,7 +804,7 @@
 
     (fn decide-all [form first env conditions outer add]
       (when (< (length form) first)
-        (fail outer (.. (tostring (. form 1)) " needs an action")))
+        (fail outer (.. (tostring (. form 1)) " needs a body")))
       (for [i first (length form)]
         (decide (. form i) env conditions outer add)))
 
@@ -511,7 +836,7 @@
                          (when (not (or guarded? (= n 3)))
                            (fail where
                                  "action inside on takes a name, an optional guard, a record and any emits"))
-                         (add {:name (sym-name (. form 2) where "action name")
+                         (add {:name (action-name (. form 2) env where)
                                :input env.kind
                                :guard (conjoin (if guarded?
                                                    (with conditions
@@ -524,7 +849,9 @@
                                :at where}))
                :let (decide-all form 3 (bind (. form 2) env where) conditions where add)
                :choose (choose form env conditions where add)
-               _ (fail where "on accepts only action, choose and let")))))
+               :for (ranges (. form 2) env where
+                            #(decide-all form 3 $1 conditions where add))
+               _ (fail where "on accepts only action, choose, let and for")))))
 
     (fn api.elaborate [name stmts]
       "Elaborate a machine named by the symbol `name` from its statement forms."
@@ -545,16 +872,71 @@
           (when (. names n) (fail w (.. "duplicate name " n)))
           (tset names n what))
 
-        ;; Declarations first, so statements may appear in any order.
-        (each [_ s (ipairs stmts)]
-          (let [w (at s where)]
+        ;; Unroll machine-level for forms, remembering each copy's constants.
+        (local rows [])
+        (fn scope [consts] {:vars {} : helpers : consts})
+        (fn unroll [s consts outer]
+          (let [w (at s outer)]
             (when (not (and (list? s) (sym? (. s 1))))
               (fail w "expected a machine statement"))
+            (if (loop? s)
+                (do
+                  (when (< (length s) 3) (fail w "for needs a body"))
+                  (ranges (. s 2) (scope consts) w
+                    (fn [env]
+                      (for [i 3 (length s)]
+                        (let [head (and (list? (. s i)) (tostring (. s i 1)))]
+                          (when (not (or (= head :input) (= head :action) (= head :on)
+                                         (= head :invariant) (= head :for)))
+                            (fail (at (. s i) w)
+                                  "for accepts only input, action, on, invariant and for"))
+                          (unroll (. s i) env.consts w))))))
+                (table.insert rows {: s :env (scope consts) : w}))))
+
+        (var constants {})
+        (each [_ s (ipairs stmts)]
+          (if (and (list? s) (sym? (. s 1)) (= :const (tostring (. s 1))))
+              (let [w (at s where)
+                    cname (sym-name (. s 2) w "constant name")
+                    v (pick-values 1 (static (. s 3) (scope constants)))]
+                (when (or (not= 3 (length s)) (= v nil))
+                  (fail w "const takes a name and a constant int or bool"))
+                (when (or (= cname :nil) (string.find cname "[.&]"))
+                  (fail w (.. "const cannot bind " cname)))
+                (when (not= nil (. constants cname))
+                  (fail w (.. "duplicate constant " cname)))
+                (set constants (rebind constants cname v)))
+              (unroll s constants where)))
+
+        (fn without [consts params]
+          "Constants visible beside params, which hide them."
+          (accumulate [out consts _ p (ipairs params)] (rebind out p.name nil)))
+
+        ;; Generated lookups join the helpers just before their first use.
+        (local lifted {})
+        (fn lift [key size build]
+          (when (not (. lifted key))
+            (var k 1)
+            (var name (.. "at-" size))
+            (while (or (. names name) (. helpers name))
+              (set k (+ k 1))
+              (set name (.. "at-" size "-" k)))
+            (let [h (build name)]
+              (claim! name h.at :helper)
+              (tset helpers name h)
+              (table.insert m.helpers h)
+              (tset lifted key name)))
+          (. lifted key))
+
+        ;; Declarations first, so statements may appear in any order.
+        (var declared nil)
+        (each [_ {: s : env : w} (ipairs rows)]
+          (do
             (case (tostring (. s 1))
               :state (do
                        (when m.state (fail w "duplicate state declaration"))
-                       (set m.state (fields-form (. s 2) w :state)))
-              :input (let [kind (. s 2)]
+                       (set m.state (fields-form (. s 2) w :state env)))
+              :input (let [kind (label (. s 2) env w "input kind")]
                        (when (not= :string (type kind))
                          (fail w "input kind must be a keyword"))
                        (when (. input-kinds kind)
@@ -574,6 +956,17 @@
                           (table.insert m.outputs {: kind : fields})))
               _ nil)))
         (when (not m.state) (fail where "missing state declaration"))
+        (set declared (by-name m.state))
+        (let [flat [] seen {}]
+          (each [_ f (ipairs m.state)]
+            (flatten f.name f.type
+              (fn [name t]
+                (when (. seen name)
+                  (fail where (.. "state field " name " is declared twice after expanding arrays")))
+                (tset seen name true)
+                (table.insert flat {: name :type t}))))
+          (table.sort flat #(< $1.name $2.name))
+          (set m.state flat))
         (table.sort m.inputs #(< $1.kind $2.kind))
         (when m.outputs (table.sort m.outputs #(< $1.kind $2.kind)))
         ;; One Input and one Output record per backend: a field name has one type.
@@ -587,21 +980,21 @@
                             (.. what " field " f.name
                                 " has different types in different " what "s")))
                   _ (tset shared f.name f.type))))))
-        (let [state-decl (by-name m.state)]
-          (fn action-env [kind who w]
+        (let [state-decl declared]
+          (fn action-env [kind who w env]
             (let [input (. input-kinds kind)]
               (when (not input)
                 (fail w (.. who " uses undeclared input " (tostring kind))))
               {:vars {} : helpers : state-decl :state state-decl : input : kind
+               : lift :consts env.consts
                :outputs (when m.outputs output-kinds)}))
 
           (fn add-action [a]
             (claim! a.name a.at :action)
             (table.insert m.actions a))
 
-          (each [_ s (ipairs stmts)]
-            (let [w (at s where)
-                  head (tostring (. s 1))]
+          (each [_ {: s : env : w} (ipairs rows)]
+            (let [head (tostring (. s 1))]
               (case head
                 :defn (let [hname (sym-name (. s 2) w "helper name")
                             params (typed-params (. s 3) w)
@@ -609,7 +1002,8 @@
                                 (fail w
                                       "defn takes a name, parameters and one expression"))
                             body (elab (. s 4)
-                                       {:vars (by-name params) : helpers} w)]
+                                       {:vars (by-name params) : helpers : lift
+                                        :consts (without env.consts params)} w)]
                         (claim! hname w :helper)
                         (let [h {:name hname
                                  : params
@@ -619,16 +1013,16 @@
                           (tset helpers hname h)
                           (table.insert m.helpers h)))
                 _ nil)))
-          (each [_ s (ipairs stmts)]
-            (let [w (at s where)
-                  head (tostring (. s 1))]
+          (each [_ {: s : env : w} (ipairs rows)]
+            (let [head (tostring (. s 1))]
               (case head
                 :state nil
                 :input nil
                 :output nil
                 :defn nil
                 :init (let [params (typed-params (. s 2) w)
-                            env {:vars (by-name params) : helpers : state-decl}
+                            env {:vars (by-name params) : helpers : state-decl : lift
+                                 :consts (without env.consts params)}
                             requires []]
                         (when m.init (fail w "duplicate init"))
                         (for [i 3 (- (length s) 1)]
@@ -650,28 +1044,31 @@
                               (fail w (.. "init must set field " f.name))))
                           (set m.params params)
                           (set m.init {: requires : fields :at w})))
-                :action (let [aname (sym-name (. s 2) w "action name")
+                :action (let [aname (action-name (. s 2) env w)
+                              kind (label (. s 3) env w "input kind")
                               _ (when (not= 5 (before-emits s))
                                   (fail w
                                         "action takes a name, an input kind, a guard, a record and any emits"))
-                              env (action-env (. s 3) (.. "action " aname) w)]
+                              env (action-env kind (.. "action " aname) w env)]
                           (add-action {:name aname
-                                       :input (. s 3)
+                                       :input kind
                                        :guard (expect (elab (. s 4) env w)
                                                       BOOL w :guard)
                                        :update (record-form (. s 5) env w
                                                             :update)
                                        :emit (emits s env w)
                                        :at w}))
-                :on (let [env (action-env (. s 2) :on w)]
+                :on (let [env (action-env (label (. s 2) env w "input kind") :on w env)]
                       (when (< (length s) 4)
                         (fail w "on takes an input kind, a condition and actions"))
                       (decide-all s 4 env
                                   [(expect (elab (. s 3) env w) BOOL w
                                            "on condition")]
                                   w add-action))
-                :invariant (let [iname (sym-name (. s 2) w "invariant name")
-                                 env {:vars {} : helpers :state state-decl}]
+                :invariant (let [iname (if (sequence? (. s 2)) (label (. s 2) env w "invariant name")
+                                           (sym-name (. s 2) w "invariant name"))
+                                 env {:vars {} : helpers :state state-decl : lift
+                                      :consts env.consts}]
                              (when (not= 3 (length s))
                                (fail w
                                      "invariant takes a name and one expression"))
@@ -729,6 +1126,14 @@
       (collect [k v (pairs x)]
         (when (not= k :at) (values k (M.strip-locations v))))
       x))
+
+(fn M.state-bound [bounds name]
+  "The bound a domain gives state field `name`, else the one it gives the
+   array the field came from: succ covers succ1-1, succ1-2 and so on."
+  (let [given (or bounds {})]
+    (or (. given name)
+        (let [base (string.match name "^(.-)%d+[%d%-]*$")]
+          (and base (. given base))))))
 
 (fn M.erase-outputs [m]
   "The same machine without outputs, which leaves its transitions unchanged."

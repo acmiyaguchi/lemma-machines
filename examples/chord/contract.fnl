@@ -11,9 +11,9 @@
         ring []
         visited {}]
     (for [i 1 n]
-      (when (> (. s (.. :head i)) 0)
+      (when (> (. s (.. :succ i "-1")) 0)
         (table.insert members i)
-        (tset lists i [(. s (.. :head i)) (. s (.. :backup i)) (. s (.. :tail i))])))
+        (tset lists i [(. s (.. :succ i "-1")) (. s (.. :succ i "-2")) (. s (.. :succ i "-3"))])))
     (var ordered-lists true)
     (each [_ i (ipairs members)]
       (var left i)

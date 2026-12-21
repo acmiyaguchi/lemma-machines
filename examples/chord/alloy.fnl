@@ -55,8 +55,8 @@
             (emit "e%d.cause = e%d" k (assert pending))
             (set pending nil))))
       (relation emit (.. "succ.t" k) 4
-                #(if (and bad (= k finish) (= $ 3)) 1 (. s (.. :head $))))
-      (relation emit (.. "succ2.t" k) 4 #(. s (.. :backup $)))
+                #(if (and bad (= k finish) (= $ 3)) 1 (. s (.. :succ $ "-1"))))
+      (relation emit (.. "succ2.t" k) 4 #(. s (.. :succ $ "-2")))
       (relation emit (.. "prdc.t" k) 4 #(. s (.. :pred $)))
       (when (not (and bad (= k finish)))
         (relation emit (.. "bestSucc.t" k) 4 #(. v.best $))

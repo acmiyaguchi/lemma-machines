@@ -50,7 +50,7 @@
       (assert (< rounds 5) "maintenance did not converge in five rounds")
       (set rounds (+ rounds 1))
       (for [i 1 5]
-        (when (> (. node.state (.. :head i)) 0)
+        (when (> (. node.state (.. :succ i "-1")) 0)
           (tick (.. "stabilize-" i))
           (drain))))
     (values node ticks rounds)))

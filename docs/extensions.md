@@ -15,10 +15,10 @@ Keep few core meanings and rewrite conveniences into them.
 
 | Concept | Proposed forms |
 | --- | --- |
-| Data | Scalars, enums and options, plus fixed records and arrays |
+| Data | Scalars, enums, options and fixed arrays (shipped) |
 | Decisions | `on`, `choose`, `action` (shipped) |
 | Results | State update, `emit` (shipped) |
-| Reuse | `let`, `defn`, `for` |
+| Reuse | `let`, `defn`, `for` (shipped) |
 | Claims | `requires`, `invariant` and the existing transition checks |
 
 Before adding a form, name the example that needs it and the workaround it removes.
@@ -32,17 +32,20 @@ Rewriting the [turn policy](../examples/turn/machine.fnl) with them left its IR 
 
 ### One form for repetition
 
-`for` ranges over fixed bounds known when the machine is compiled.
-The same form should generate action families, initial array values and conjunctions over every element.
-[Chord](../examples/chord/machine.fnl) is the test, because it currently builds these by joining strings.
-How a family names its actions and inputs is still open.
+`for`, `const` and arrays now ship in Fennel and rewrite to scalar fields and ordinary actions.
+See the [language reference](machine-language.md#fixed-ranges).
+[Chord](../examples/chord/corrected.fnl) was the test, and its two protocols are now plain declarations.
+
+Records are not included.
+Chord reads one attribute of many peers at a time, which one array per attribute already expresses.
+Reconsider them for an example that passes whole records around.
 
 ### Checking the rewrites
 
 The interpreter and the emitters share the elaborator, so they can agree on a wrong rewrite.
 Compare each new form with a handwritten expansion, as the [existing tests](../hosts/fennel/tests/surface_test.fnl) do.
 Generate small machines that nest the forms and compare every interpretation.
-Chord should become shorter while keeping the same decisions and state counts.
+Chord keeps the same decisions and state counts under the new forms.
 
 ## Relational queries in the style of miniKanren
 
