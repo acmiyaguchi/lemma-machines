@@ -11,12 +11,7 @@ HERE = Path(__file__).resolve().parent
 TS = HERE
 ROOT = HERE.parent.parent
 COUNTER = ROOT / "examples/counter/machine.ts"
-BUNDLED_NAMES = {
-    (ROOT / "examples/counter/machine.ts").resolve(): "counter",
-    (ROOT / "examples/turn/machine.ts").resolve(): "turn",
-    (ROOT / "ir/fixtures/clear/machine.ts").resolve(): "clear",
-    (ROOT / "ir/fixtures/probe/machine.ts").resolve(): "probe",
-}
+
 
 
 def capture(source):
@@ -101,7 +96,12 @@ def main():
     elif args.command == "emit":
         sys.stdout.write(emit(machine))
     else:
-        basename = BUNDLED_NAMES.get(args.source.resolve(), args.source.stem)
+        source = args.source.resolve()
+        # Bundled declarations are direct children of their case directories.
+        # Other machine.ts files retain their source basename.
+        bundled = (ROOT / "examples", ROOT / "ir/fixtures")
+        basename = (source.parent.name if source.name == "machine.ts" and
+                    source.parent.parent in bundled else source.stem)
         build(machine, args.directory / (basename + ".cjs"))
 
 
