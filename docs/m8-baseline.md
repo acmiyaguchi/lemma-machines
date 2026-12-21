@@ -7,15 +7,15 @@ The executable inventory in [scripts/m8/inventory.json](../scripts/m8/inventory.
 ## Ownership
 
 Every tracked file under the listed trees has the owner of the most specific matching row.
-Mixed files require extraction before a move, with each extracted part assigned by responsibility.
+For files that had several responsibilities, the table lists the resulting owners.
 
-| Current files | Intended owner and responsibility |
+| Files at `433a58d` | Owner and responsibility after migration |
 | --- | --- |
 | `src/lemma-machines/{ir,macros,fennel,wire}.fnl` | `hosts/fennel/`: source elaboration, macros, Lua emission and host codec |
 | `src/lemma-machines/{domain,quint,tla}.fnl` | `verification/`: domains and checker adapters |
 | `portable/lemma/`, `portable/{pyproject.toml,uv.lock,.python-version,test_portable.py}` | `hosts/python/`: Hy frontend, validators, runtime, codec, CLI and tests |
-| `portable/typescript/`, `portable/ts_{machine,counter,replay,models,coverage}.py` | `hosts/typescript/`: TypeScript capture, build, JavaScript runtime, consumer and host tooling |
-| `portable/{conformance,ts_conformance,observations,elaboration}.py`, `portable/bridge.fnl` | Split shared observations, case lookup, comparisons and launchers into `conformance/`; leave host implementation with its host and generic replay in `verification/` |
+| `portable/typescript/`, `portable/ts_{machine,counter,replay}.py` | `hosts/typescript/`: TypeScript capture, build, JavaScript runtime, consumer and host tooling |
+| `portable/{conformance,ts_conformance,ts_coverage,ts_models,observations,elaboration}.py`, `portable/bridge.fnl` | Split shared observations, case lookup, comparisons and launchers into `conformance/`; leave host implementation with its host and generic replay in `verification/` |
 | `portable/lua.fnl` | `hosts/fennel/`: checked Lua execution adapter |
 | `portable/fixtures/` | `ir/`: canonical machine and trace representation cases |
 | `portable/machines/` | `examples/` for counter and turn; representation probes `clear` and `probe` in `ir/fixtures/` |
@@ -39,14 +39,16 @@ Mixed files require extraction before a move, with each extracted part assigned 
 ## Compatibility and dependencies
 
 The root [Makefile](../Makefile) assumes the current source and test paths and installs `macros`, `ir` and `fennel` under `share/lua/5.4/lemma-machines`, with `build.mk` tracking those dependencies.
-The separate verifier installer copies the IR, Quint adapter and runner scripts into `libexec/lemma-machines`; its launcher accepts explicit machine and domain paths from an unrelated working directory.
-Fennel scripts prepend `src/?.fnl` and repository-relative paths to `fennel.path` and `fennel.macro-path`; discovery finds `spec/machines/*/machine.fnl`, with adjacent domain and mutants.
+The separate verifier installer copies the IR, Quint adapter and runner scripts into `libexec/lemma-machines`.
+Its launcher accepts explicit machine and domain paths from an unrelated working directory.
+Fennel scripts now search `hosts/fennel/src/?.fnl` for compiler modules and use repository-relative paths for development code.
+[Model discovery](../verification/machines/discovery.fnl) scans `examples/*/machine.fnl` and `verification/fixtures/*/machine.fnl` for declarations with adjacent domains and mutants.
 The default Nix shell supplies Lua, Fennel, Busted, Quint and Apalache; `.#typescript` adds Node and TypeScript and `.#alloy` adds Java, curl and jq.
 The Python project uses `uv` and its locked Python environment, and TypeScript's Python build scripts import `lemma.schema` and other shared Python validators at build time.
 Generated JavaScript runs independently of Python; generated Lua runs independently of Fennel, the interpreter and solvers.
 Verification currently invokes the Fennel elaborator and its helpers, while the reference interpreter does not invoke the emitter or model checkers.
 
-Keep these public interfaces through moves, using small forwarding entries where old paths must remain callable:
+The following checks cover public interfaces and legacy selectors.
 
 | Group | Interfaces and reproducible check |
 | --- | --- |
@@ -58,8 +60,10 @@ Keep these public interfaces through moves, using small forwarding entries where
 | Other targets | `explore`, `tlc`, `counts`, `examples`, `examples-tlc`, `chord-alloy`, `portable`, `portable-models`, `typescript-check`, `typescript-models`, `turn-correspondence`, `typescript-consumer`, `correspondence`, `proofs`; run the relevant commands below |
 | Selectors | `TESTS`, `CASE`, `EXAMPLE`, `MACHINE`, `MACHINES`, `MUTANT`, `MACHINES_VERIFY`; exercise `make portable CASE=turn`, `make examples EXAMPLE=chord`, `make explore MACHINE=spec/machines/tutorial` and `MACHINES_VERIFY=0 make models MACHINES=spec/machines/tutorial` in the appropriate shell |
 
-Move the contract and conformance first (#44), then the Fennel and Python hosts (#45–46), TypeScript (#47), verification (#48), examples (#49–50), and finally remove obsolete paths after the clean-checkout audit (#51).
-Preserve the root targets and module imports throughout; retain the documented exporter path and installed layouts until compatibility forwarding has been checked.
+The [exporter compatibility script](../scripts/machines/export.fnl) forwards the original command to the Fennel host.
+The root Make targets translate legacy directory selectors without keeping a second source tree.
+The [worked examples](../examples/README.md) own their declarations, bounds, tests and contracts.
+Counter and turn also supply the independent counts and missing and extra transitions used by the [correspondence checks](../verification/correspondence/check.fnl).
 
 ## Run and compare
 
@@ -73,7 +77,8 @@ The baseline requires 75 Busted tests, 103 fixture cases per backend, six model 
 It asserts the 92 N=8 boards, Klotski's 116 moves and corrected Chord counts of 2,577 (`r=2`) and 17,851 (`r=3`).
 The six model identities are discovered here, but simulation and proofs are not run by the offline checker.
 
-After each move rerun the baseline and the affected commands; deliberately update reviewed paths in the inventory only after accounting for each moved suite and control.
+Keep this baseline as a separate, opt-in check for changes to test discovery and coverage.
+If a future change adds or moves a suite, review the inventory and controls together before updating the expected paths or counts.
 Run `nix develop -c make check-machines` for the finite Quint simulations, fixture comparisons, mutants, Apalache obligations and external verifier.
 Run `nix develop -c make portable` and `nix develop -c make portable-models` with `uv` installed; run `nix develop .#typescript -c make typescript` for JavaScript and the 168 counter and 2,279 turn queries.
 Run `nix develop -c make tlc examples-tlc correspondence`, `nix develop .#alloy -c make chord-alloy` and `nix develop -c make proofs` separately when their documented prerequisites are available.

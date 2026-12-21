@@ -10,7 +10,7 @@ import sys
 
 INVENTORY = Path('scripts/m8/inventory.json')
 DISCOVER = '''(local d (require :verification.machines.discovery))
-(local (s dynamic) (d.classify))
+(local (s dynamic) (d.suites))
 (each [_ p (ipairs s)] (print (.. "suite " p)))
 (each [_ p (ipairs dynamic)] (print (.. "dynamic " p)))
 '''

@@ -105,6 +105,8 @@ For a larger problem, follow [turn](../examples/turn/README.md).
 Group the declarations, domain, contract, tests and mutations under one directory.
 Describe the assumptions, property, counterexample and commands in its README.
 Register its runner in [the example driver](../examples/run.fnl) and confirm the targeted command works.
-Add a model suite only when its domain and expected controls are ready.
+The model drivers discover direct `machine.fnl` declarations with adjacent `domain.fnl` files.
+If the example builds several variants dynamically, register it in [model-families.fnl](../examples/model-families.fnl) and test its runner separately.
+Update the [reviewed inventory](m8-baseline.md) when adding a suite.
 Run `make check` for offline regression coverage and `make check-machines` for the finite checks.
 Report executable behavior, finite model results and mechanized proofs separately.
