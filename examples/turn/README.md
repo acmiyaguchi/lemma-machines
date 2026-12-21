@@ -13,6 +13,8 @@ nix develop .#typescript -c make turn-correspondence
 ```
 
 The targeted example checks the independent [steering contract](contract.fnl) on compiled and interpreted transitions and requires a reachable reset witness.
-A steered polling reply must reset earlier refusals; the steering mutant retains them and violates the independent contract even though the generated state invariants hold.
+A steered polling reply must reset earlier refusals.
+The steering mutant retains them and violates the independent contract even though the generated state invariants hold.
 The contract tests also reject deliberately overbroad preconditions.
-Cross-host conformance compares 2,279 bounded turn queries; these finite observations do not prove the compiler or unbounded behavior.
+Cross-host conformance compares 2,279 bounded turn queries.
+These finite observations do not prove the compiler or unbounded behavior.

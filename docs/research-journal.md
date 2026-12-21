@@ -5,7 +5,7 @@
 We chose to keep machine declarations in the programmer’s host language.
 A standalone syntax would leave open the question we care about most, whether we can verify properties of the policy a programmer actually calls from an application.
 
-The [Fennel and Hy comparison](../hosts/python/README.md#portability-findings) exposed differences in truthiness, equality and integer arithmetic.
+The [Fennel and Hy comparison](../conformance/README.md#portability-findings) exposed differences in truthiness, equality and integer arithmetic.
 Both hosts also give macros access to source forms before evaluation.
 Clojure would retain that advantage, so we chose TypeScript as the next experiment to isolate the role of macros.
 

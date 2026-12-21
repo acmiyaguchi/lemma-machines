@@ -3,7 +3,7 @@
 These rules describe the shared Fennel and Hy fragment of [portable IR v1](../ir/README.md).
 [Elaboration](elaboration.md) describes the declaration records and the spelling of literals.
 The implementation references are the [Fennel elaborator](../hosts/fennel/src/lemma-machines/ir.fnl), [Hy reader](../hosts/python/lemma/frontend.py) and [portable checker](../hosts/python/lemma/schema.py).
-The [conformance cases](../hosts/python/README.md#shared-cases) exercise the rules against independent expectations.
+The [conformance cases](../conformance/README.md#shared-cases) exercise the rules against independent expectations.
 The [TypeScript reader](../hosts/typescript/README.md#what-is-captured) lowers its supported syntax to the same typed expressions.
 In particular, `p ? x : y` evaluates only the selected branch, while `defaultValue(v, fallback)` evaluates both arguments.
 The reader rejects `??` because it would skip the fallback when the option is present.

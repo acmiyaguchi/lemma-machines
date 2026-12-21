@@ -2,7 +2,7 @@
 
 Lemma Machines explores how programmers can write executable policies in their host language and formally verify properties of those policies from the same source.
 
-Write a sequential state machine with `defmachine` in [Fennel](examples/counter/machine.fnl) or [Hy](hosts/python/README.md).
+Write a sequential state machine with `defmachine` in [Fennel](hosts/fennel/README.md) or [Hy](hosts/python/README.md).
 The macros accept a restricted set of expressions so the library can derive executable code and verification models from a shared intermediate representation (IR).
 An optional [TypeScript frontend](hosts/typescript/README.md) reads typed declarations into the same IR and builds a standalone JavaScript module with matching types.
 The IR also drives the reference interpreter, [native exploration](docs/exploration.md) and [TLA+ generation for TLC](docs/tlc.md).
@@ -106,7 +106,7 @@ machine.fnl → defmachine → ir.fnl → checked IR
 | --- | --- |
 | [Hosts](hosts/) | Fennel and Lua, Hy and Python, TypeScript and JavaScript |
 | [IR](ir/README.md) | Machine and trace formats, with canonical fixtures |
-| [Conformance](conformance/) | Shared observations and comparisons across hosts |
+| [Conformance](conformance/README.md) | Shared observations and comparisons across hosts |
 | [Verification](verification/) | Independent interpretation, replay, exploration and model checks |
 | [Examples](examples/README.md) | Worked problems, domains, traces and contracts |
 | [Proofs](proofs/) | Mechanized results with their own assumptions |

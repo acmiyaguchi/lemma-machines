@@ -14,7 +14,7 @@ The [Hy macro](../hosts/python/lemma/macros.hy) passes the [Hy declaration](../e
 The [TypeScript reader](../hosts/typescript/capture.cjs) inspects a [typed declaration](../examples/counter/machine.ts) and shares the portable checker with Hy.
 The [JavaScript backend](../hosts/typescript/runtime.cjs) compiles the resulting data to closures.
 The three [v1 exports](../ir/README.md) agree byte for byte after removing only source locations.
-The [shared cases](../hosts/python/README.md#shared-cases) also check handwritten trees because shared normalization can hide an error.
+The [shared cases](../conformance/README.md#shared-cases) also check handwritten trees because shared normalization can hide an error.
 
 For example, start at limit three and add one, then two.
 The second add exactly fills the remaining room.

@@ -1,4 +1,9 @@
-# Five finite machine examples
+# Worked examples
+
+Start with the [capped counter](counter/README.md) or the [turn policy](turn/README.md) to compare declarations across three hosts.
+Run `nix develop -c make examples EXAMPLE=turn` to check the steering rule on compiled and interpreted transitions.
+
+## Five offline search examples
 
 Run from the repository root with Nix flakes enabled.
 

@@ -69,7 +69,7 @@ make test TESTS=examples/counter
 
 ### Initialize
 
-`(require :spec.machines.tutorial.machine)` returns `{: name : initial : step : enabled : actions}`.
+`(require :examples.counter.machine)` returns `{: name : initial : step : enabled : actions}`.
 `(m.initial 3)` returns `{:count 0 :limit 3 :mode :counting}`.
 The optional `note` is omitted from `init`, so it starts absent (`nil`).
 `(m.initial 0)` fails the `requires` form and raises `capped-counter: init requirement 1 failed`.
@@ -382,8 +382,9 @@ fennel verification/machines/gen.fnl examples/<name>/machine.fnl examples/<name>
 ```
 
 `make check-machines` runs the Busted tests and [fixtures](#fixtures) before checking generated models.
-Its model step discovers the machines in `examples/*/machine.fnl` and `verification/fixtures/*/machine.fnl` unless `MACHINES` is set, and fails a machine without `domain.fnl`.
-For each machine it generates a model, simulates every invariant, proves the invariants inductive and bounded with Apalache, checks the model against the machine's fixture cases and checks each mutant.
+Its model step discovers direct declarations in `examples/*/machine.fnl` and `verification/fixtures/*/machine.fnl` unless `MACHINES` is set, and fails a machine without `domain.fnl`.
+The [Chord family](../examples/chord/README.md) builds its variants dynamically and runs through `make examples EXAMPLE=chord`.
+For each direct machine it generates a model, simulates every invariant, proves the invariants inductive and bounded with Apalache, checks the model against the machine's fixture cases and checks each mutant.
 It needs `quint` and `apalache-mc` from `nix develop`, and is not part of `make check`.
 Generated models are temporary and never checked in.
 

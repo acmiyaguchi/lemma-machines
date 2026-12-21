@@ -5,7 +5,7 @@ The [preservation contract](preservation.md) describes the evidence we have toda
 
 ## Shared semantics
 
-The M6 [elaboration guide](elaboration.md), [expression rules](semantics.md) and [shared cases](../hosts/python/README.md#shared-cases) describe how Fennel and Hy declarations become [portable IR](../ir/README.md).
+The M6 [elaboration guide](elaboration.md), [expression rules](semantics.md) and [shared cases](../conformance/README.md#shared-cases) describe how Fennel and Hy declarations become [portable IR](../ir/README.md).
 The [TypeScript reader](../hosts/typescript/README.md) now captures the same four examples.
 Keep independent expectations for new expressions and for decisions that produce identical successor states.
 

@@ -141,7 +141,7 @@ From the repository root, choose a target with `nix develop .#typescript -c make
 | `turn-correspondence` | Turn relation in Quint and TLC, model controls and the steering mutant |
 | `typescript` | All four cases, the consumer and both model targets |
 
-The [shared cases](../python/README.md#shared-cases) compare the three host exports after stripping only source locations.
+The [shared cases](../../conformance/README.md#shared-cases) compare the three host exports after stripping only source locations.
 Hy and TypeScript share normalization, so the suite also checks independent trees and observations.
 The [Node replay driver](replay.cjs) receives field declarations and queries without expected answers.
 It freezes the caller's records and compares `step` with `stepWithAction` even on rejected calls.

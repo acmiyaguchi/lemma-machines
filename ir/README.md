@@ -54,7 +54,7 @@ Slots follow the corresponding declaration order. Required slots contain their s
 
 ```fennel
 (local wire (require :lemma-machines.wire))
-(local interp (require :spec.machines.interpreter))
+(local interp (require :verification.reference.interpreter))
 (local machine (assert (interp.parse source filename)))
 (local encoded (wire.write :ir machine))
 (local handle (interp.load (wire.read :ir encoded)))
@@ -62,13 +62,13 @@ Slots follow the corresponding declaration order. Required slots contain their s
 
 ## Implementations and evidence
 
-The [Fennel exporter](../hosts/python/README.md#exporting-fennel-from-another-project) elaborates trusted source and writes v1.
+The [Fennel exporter](../hosts/fennel/README.md#exporting-fennel-from-another-project) elaborates trusted source and writes v1.
 The Fennel reader checks canonical syntax by reprinting and assumes trusted elaborated data.
 The [Python codec](../hosts/python/lemma/codec.py) additionally validates declarations, references and expression types.
 Pass the machine to the trace reader to check typed slots and action names.
 Malformed observations can deliberately supply invalid arguments.
 
-The [portable runners](../hosts/python/README.md#portability-findings) check signed 64-bit arguments and intermediate arithmetic on both hosts.
+The [portable runners](../conformance/README.md#portability-findings) check signed 64-bit arguments and intermediate arithmetic on both hosts.
 The default Lua macro retains native arithmetic and expects well-typed records from callers.
 The [wire tests](../hosts/fennel/tests/wire_test.fnl) and [four-way replay](../conformance/conformance.py) compare selected observations against handwritten expectations.
 Quint checks assume finite domains and mathematical integers.
