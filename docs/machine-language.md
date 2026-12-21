@@ -177,12 +177,55 @@ Statements may appear in any order, with one exception: a helper may call only h
 | `input` | `(input :kind {:field type ...})` | One per input kind; every action names one. The kind is a keyword and unique. The field table may be omitted for an input with no fields. A field name used by several inputs must have the same type in each. `type` is reserved. |
 | `init` | `(init [param type ...] (requires expr) ... {record})` | Exactly one. Zero or more `requires` forms come before the record. |
 | `defn` | `(defn name [param type ...] expr)` | A pure helper with one expression body. Its result type is inferred. |
-| `action` | `(action name :kind guard {record})` | At least one. The guard must be `bool`. The record is the update. |
+| `action` | `(action name :kind guard {record})` | At least one, counting those inside `on`. The guard must be `bool`. The record is the update. |
+| `on` | `(on :kind condition body ...)` | Actions that share an input kind and a condition. See [decision trees](#decision-trees). |
 | `invariant` | `(invariant name expr)` | Optional. A `bool` expression over `state` and helpers. |
 
 Helper, action and invariant names share one namespace and must be unique.
 Parameters and state fields are separate namespaces.
 Any other statement head is rejected with `unknown machine statement <head>`.
+
+### Decision trees
+
+`on` groups actions that share an input kind and a condition.
+Its body holds one or more of these forms, which may nest.
+
+| Form | Meaning |
+| --- | --- |
+| `(action name guard {record})` | An action whose guard adds to the enclosing conditions. The guard may be omitted. |
+| `(choose c1 body1 c2 body2 ... :else body)` | The first branch whose condition holds. `:else` is optional and must come last. |
+| `(let [name value ...] body ...)` | [Names](#local-names) available to every enclosed form. |
+
+The elaborator rewrites each enclosed action to an ordinary one, in textual order.
+Its guard joins the `on` condition, the enclosing branch conditions and its own guard with `and`, from the outside in.
+A branch first requires the negation of every earlier condition in the same `choose`.
+Negating a comparison or a `not` gives the opposite form, so `(= a b)` becomes `(not= a b)`.
+The IR has no trace of the grouping.
+
+```fennel
+(on :reply (= state.phase :request)
+  (choose
+    (= input.stop :error) (action fail {:phase :failed})
+    :else (action continue {:phase :poll})))
+```
+
+This declares the same machine as:
+
+```fennel
+(action fail :reply (and (= state.phase :request) (= input.stop :error)) {:phase :failed})
+(action continue :reply (and (= state.phase :request) (not= input.stop :error)) {:phase :poll})
+```
+
+An input that matches no branch is disabled when there is no `:else`.
+Two branches of one `choose` can never both be enabled, so the determinism check says nothing about whether their order was intended.
+Separate actions in an `on` body stay independent, and the check still reports their overlap.
+The [turn policy](../examples/turn/machine.fnl) uses `choose` for replies and separate actions elsewhere.
+
+Print the rewritten machine to see the guards that run.
+
+```sh
+nix develop -c fennel scripts/machines/export.fnl --expand examples/turn/machine.fnl
+```
 
 ### Types
 
@@ -220,10 +263,23 @@ Guards, updates, `requires`, helper bodies and invariants use the same closed se
 | `(default opt value)` | the option's payload, or `value` when absent |
 | `(some? opt)` | whether the option is present |
 | `(helper arg ...)` | a `defn` helper call with the declared number of arguments |
+| `(let [name value ...] body)` | `body` with each name standing for its value |
 
-Anything else is rejected, including `fn`, `let`, `do`, `set`, `tset`, `.`, `*`, `/`, `%`, unary `-`, table and sequence expressions, global functions and calls to other macros.
+Anything else is rejected, including `fn`, `do`, `set`, `tset`, `.`, `*`, `/`, `%`, unary `-`, table and sequence expressions, global functions and calls to other macros.
 Validation happens before expansion, so a nested macro never runs.
 The input tag is not readable: `input.type` is rejected because `type` is not a declared field.
+
+### Local names
+
+Each `let` name stands for its definition and may be used by later definitions in the same `let` and by the body.
+A later definition may reuse a name, which hides the earlier one, a parameter or an outer `let`.
+A definition keeps the scope in which it was written, so hiding a name does not change earlier definitions.
+
+A definition is evaluated each time its name is used.
+Expressions have no effects, so this matters only for failures.
+A definition that would overflow fails only on a path that uses it, and an unused definition never fails.
+Every definition is still type-checked.
+Destructuring is not supported.
 
 ### Optional values
 
@@ -363,7 +419,7 @@ These are not part of the language today:
 - multiplication, division, modulo, unary minus, bit operations and string operations other than equality;
 - ordering comparisons on strings, enums, booleans or options;
 - records, sequences, maps, sets or nested options as values;
-- local bindings, recursion, loops and higher-order functions;
+- recursion, loops and higher-order functions;
 - reading the input tag in a guard, or reading another input kind's fields;
 - explicit outputs, effects, nondeterministic choice or composition of machines;
 - run-time checks of input types, state types or invariants;
@@ -618,7 +674,7 @@ make check-machine-fixtures      # or: fennel verification/machines/fixtures.fnl
 Two controls show what each check can see:
 
 - An emitter-only mutation: `differential.emitted-backend` evaluates the emitter's forms with `<=` emitted as `<`.
-  The source, the IR and the interpreter are unchanged, and the differential reports the first mismatch at `refuse-cap` on `examples/turn/machine.fnl:73`.
+  The source, the IR and the interpreter are unchanged, and the differential reports the first mismatch at `refuse-cap` on `examples/turn/machine.fnl:63`.
 - A shared source defect: the steering mutant from `mutants.tsv` changes the turn source.
   Both backends agree on it, so the differential stays silent, and only the handwritten steering fixtures fail.
 

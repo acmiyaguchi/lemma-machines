@@ -32,58 +32,44 @@
   (defn tools? [calls? bool stop str] (and calls? (not= stop :aborted)))
   ;; Steering forgives earlier refusals.
   (defn carried [steered? bool refusals int] (if steered? 0 refusals))
-  (action reply-error :reply
-          (and (= state.phase :request) (= input.stop :error))
-          {:phase :failed :error (default input.error "unknown")})
-  (action reply-poll :reply
-          (and (= state.phase :request) (not= input.stop :error)
-               (not (tools? input.calls? input.stop)))
-          {:phase :poll
-           :remaining (- state.remaining 1)
-           :refusals (carried input.steered? state.refusals)})
-  (action reply-refuse :reply
-          (and (= state.phase :request) (not= input.stop :error)
-               (tools? input.calls? input.stop) state.disabled?)
-          {:phase :refuse
-           :remaining (- state.remaining 1)
-           :refusals (+ (carried input.steered? state.refusals) 1)})
-  (action reply-execute :reply
-          (and (= state.phase :request) (not= input.stop :error)
-               (tools? input.calls? input.stop) (not state.disabled?))
-          {:phase :execute
-           :remaining (- state.remaining 1)
-           :refusals (carried input.steered? state.refusals)})
-  (action poll-done :polled (and (= state.phase :poll) (not input.injected?))
-          {:phase :done})
-  (action poll-continue :polled
-          (and (= state.phase :poll) input.injected? (> state.remaining 0))
-          {:phase :request :refusals 0})
-  (action poll-cap :polled
-          (and (= state.phase :poll) input.injected? (= state.remaining 0))
-          {:phase :failed
-           :cap? true
-           :error "tool-call loop exceeded safety cap"})
-  (action refuse-repeated :settled
-          (and (= state.phase :refuse) (> state.refusals 1))
-          {:phase :failed
-           :error "model called tools while tool-choice is none"})
-  (action refuse-continue :settled
-          (and (= state.phase :refuse) (<= state.refusals 1)
-               (> state.remaining 0)) {:phase :request})
-  (action refuse-cap :settled
-          (and (= state.phase :refuse) (<= state.refusals 1)
-               (= state.remaining 0))
-          {:phase :failed
-           :cap? true
-           :error "tool-call loop exceeded safety cap"})
-  (action execute-continue :settled
-          (and (= state.phase :execute) (> state.remaining 0))
-          {:phase :request :refusals 0})
-  (action execute-cap :settled
-          (and (= state.phase :execute) (= state.remaining 0))
-          {:phase :failed
-           :cap? true
-           :error "tool-call loop exceeded safety cap"})
+  ;; Each branch also requires that every earlier condition is false.
+  (on :reply (= state.phase :request)
+    (let [left (- state.remaining 1)
+          refusals (carried input.steered? state.refusals)]
+      (choose
+        (= input.stop :error)
+        (action reply-error {:phase :failed :error (default input.error "unknown")})
+        (not (tools? input.calls? input.stop))
+        (action reply-poll {:phase :poll :remaining left : refusals})
+        state.disabled?
+        (action reply-refuse {:phase :refuse :remaining left :refusals (+ refusals 1)})
+        :else
+        (action reply-execute {:phase :execute :remaining left : refusals}))))
+  ;; Independent guards here, so the determinism check still covers overlap.
+  (on :polled (= state.phase :poll)
+    (action poll-done (not input.injected?) {:phase :done})
+    (action poll-continue (and input.injected? (> state.remaining 0))
+            {:phase :request :refusals 0})
+    (action poll-cap (and input.injected? (= state.remaining 0))
+            {:phase :failed
+             :cap? true
+             :error "tool-call loop exceeded safety cap"}))
+  (on :settled (= state.phase :refuse)
+    (action refuse-repeated (> state.refusals 1)
+            {:phase :failed
+             :error "model called tools while tool-choice is none"})
+    (action refuse-continue (and (<= state.refusals 1) (> state.remaining 0))
+            {:phase :request})
+    (action refuse-cap (and (<= state.refusals 1) (= state.remaining 0))
+            {:phase :failed
+             :cap? true
+             :error "tool-call loop exceeded safety cap"}))
+  (on :settled (= state.phase :execute)
+    (action execute-continue (> state.remaining 0) {:phase :request :refusals 0})
+    (action execute-cap (= state.remaining 0)
+            {:phase :failed
+             :cap? true
+             :error "tool-call loop exceeded safety cap"}))
   ;; Together these are inductive: each holds initially and every step
   ;; preserves all of them, at any budget.
   (invariant budget-nonnegative (>= state.remaining 0))

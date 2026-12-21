@@ -182,7 +182,7 @@
                     (assert.are.equal "enabled[1]" m.path)
                     (assert.are.equal :refuse-cap m.reference)
                     (assert.is_nil m.subject)
-                    (assert.are.equal "examples/turn/machine.fnl:73" m.at)
+                    (assert.are.equal "examples/turn/machine.fnl:63" m.at)
                     (assert.are.same {:phase :refuse
                                       :remaining 0
                                       :disabled? true
@@ -192,7 +192,7 @@
                                                      "  first difference at enabled[1]"
                                                      "  interpreter: \"refuse-cap\""
                                                      "  mutated-emitter: absent"
-                                                     "  source:   examples/turn/machine.fnl:73 (action refuse-cap)"
+                                                     "  source:   examples/turn/machine.fnl:63 (action refuse-cap)"
                                                      "  pre:      {:disabled? true :phase \"refuse\" :refusals 1 :remaining 0}"
                                                      "  input:    {:type \"settled\"}"]
                                                     "\n")

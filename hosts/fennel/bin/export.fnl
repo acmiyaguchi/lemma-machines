@@ -1,4 +1,5 @@
 ;; Export exactly one trusted declaration as canonical v1 data, without eval.
+;; With --expand, print it as source with every on, choose and let rewritten.
 (local f (require :fennel))
 (local script (assert (. arg 0)))
 (local root (or (script:match "^(.*)/hosts/fennel/bin/export%.fnl$") "."))
@@ -6,8 +7,8 @@
 (local ir (require :lemma-machines.ir))
 (local wire (require :lemma-machines.wire))
 
-(fn export [filename]
-  (assert filename "usage: fennel hosts/fennel/bin/export.fnl machine.fnl")
+(fn export [filename write]
+  (assert filename "usage: fennel hosts/fennel/bin/export.fnl [--expand] machine.fnl")
   (with-open [input (assert (io.open filename :r))]
     (let [checker (ir.new {:sym? f.sym? :list? f.list? :sequence? f.sequence?})]
       (var machine nil)
@@ -17,8 +18,10 @@
           (assert (not machine) "multiple machine declarations")
           (set machine (checker.elaborate-form form))))
       (assert machine "missing machine declaration")
-      (wire.write :ir machine))))
+      (write machine))))
 
-(let [(ok result) (pcall export (. arg 1))]
+(let [expand? (= :--expand (. arg 1))
+      write (if expand? (. (require :lemma-machines.expand) :machine) #(wire.write :ir $1))
+      (ok result) (pcall export (. arg (if expand? 2 1)) write)]
   (if ok (io.write result)
       (do (io.stderr:write (tostring result) "\n") (os.exit 1))))

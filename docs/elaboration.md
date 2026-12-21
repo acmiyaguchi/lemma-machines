@@ -49,6 +49,10 @@ Action order determines priority even when the names would sort differently.
    Leave omitted fields out of the assignment list.
    Initialization fills omitted options with absence and a step retains omitted fields from the old state.
 
+Fennel also accepts [`on`, `choose` and `let`](machine-language.md#decision-trees), which rewrite to these same actions and expressions.
+They add no IR operation and are not yet available in Hy or TypeScript.
+The Fennel turn policy uses them while the Hy and TypeScript versions write the plain actions, so the tree comparison doubles as a check of the rewrite.
+
 ## Expression records
 
 Declared scalar types have a single `kind` of `int`, `bool` or `str`.

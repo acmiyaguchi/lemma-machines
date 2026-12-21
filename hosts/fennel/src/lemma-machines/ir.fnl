@@ -173,6 +173,7 @@
       (let [name (tostring x)
             (root field) (string.match name "^([^.]+)%.([^.]+)$")]
         (if (= name :nil) {:op :none :type NONE :at where}
+            (and env.lets (. env.lets name)) (. env.lets name)
             (and env.observation (. env.vars name))
             {:op :var : name :type (. env.vars name) :at where}
             root
@@ -194,6 +195,25 @@
             (case (. env.vars name)
               t {:op :var : name :type t :at where}
               _ (fail where (.. "unknown name " name))))))
+
+    ;; A let name stands for its elaborated definition, so a definition keeps
+    ;; the scope it was written in and nothing can capture its names. It is
+    ;; evaluated where the name is used, and not at all when it is unused.
+    (fn bind [seq env where]
+      "env extended with the [name expr ...] bindings of a let, in order."
+      (when (not (sequence? seq))
+        (fail where "let bindings must be a [name value ...] sequence"))
+      (when (or (= 0 (length seq)) (not= 0 (% (length seq) 2)))
+        (fail where "let bindings come in name/value pairs"))
+      (let [lets (collect [k v (pairs (or env.lets {}))] k v)
+            inner (collect [k v (pairs env)] k v)]
+        (set inner.lets lets)
+        (for [i 1 (length seq) 2]
+          (let [name (sym-name (. seq i) where "let name")]
+            (when (or (= name :nil) (string.find name "[.&]"))
+              (fail where (.. "let cannot bind " name)))
+            (tset lets name (elab (. seq (+ i 1)) inner where))))
+        inner))
 
     (set elab
          (fn [x env outer]
@@ -300,6 +320,12 @@
                                     (when (not= o.type.kind :option)
                                       (fail where "some? expects an option"))
                                     {: op :args [o] :type BOOL :at where}))
+                                (= op :let)
+                                (do
+                                  (when (not= n 2)
+                                    (fail where
+                                          "let takes bindings and one expression"))
+                                  (elab (. x 3) (bind (. x 2) env where) where))
                                 (. env.helpers op)
                                 (let [h (. env.helpers op)
                                       args (args-of x env where)]
@@ -376,6 +402,84 @@
           (when (not t) (fail where (.. what " sets undeclared field " k)))
           {:field k :value (coerce (elab v env where) t where (.. "field " k))})))
 
+    ;; ----- Decision trees -----------------------------------------------------
+    ;; on, choose and an enclosing let rewrite to ordinary actions. Conditions
+    ;; accumulate from the outside in, so evaluation order follows the text.
+
+    (local OPPOSITE {"=" :not= :not= "=" :< :>= :>= :< :> :<= :<= :>})
+
+    (fn negate [e]
+      "The strict negation of a bool node, without stacking a second not."
+      (if (= e.op :not) (. e.args 1)
+          (. OPPOSITE e.op) {:op (. OPPOSITE e.op) :args e.args :type BOOL :at e.at}
+          {:op :not :args [e] :type BOOL :at e.at}))
+
+    (fn conjoin [conditions where]
+      "One guard from conditions in order: nested ands flatten, true vanishes."
+      (let [args []]
+        (each [_ c (ipairs conditions)]
+          (if (= c.op :and) (each [_ a (ipairs c.args)] (table.insert args a))
+              (not (and (= c.op :lit) (= c.value true))) (table.insert args c)))
+        (case (length args)
+          0 {:op :lit :value true :type BOOL :at where}
+          1 (. args 1)
+          _ {:op :and : args :type BOOL :at where})))
+
+    (fn with [conditions c]
+      (let [out (icollect [_ x (ipairs conditions)] x)]
+        (table.insert out c)
+        out))
+
+    (var decide nil)
+
+    (fn decide-all [form first env conditions outer add]
+      (when (< (length form) first)
+        (fail outer (.. (tostring (. form 1)) " needs an action")))
+      (for [i first (length form)]
+        (decide (. form i) env conditions outer add)))
+
+    (fn choose [form env conditions where add]
+      (let [n (length form)]
+        (when (or (< n 3) (= 0 (% n 2)))
+          (fail where "choose needs condition/action pairs"))
+        (var earlier conditions)
+        (for [i 2 n 2]
+          (let [test (. form i)
+                body (. form (+ i 1))]
+            (if (= test :else)
+                (do
+                  (when (or (= i 2) (< (+ i 1) n))
+                    (fail where ":else must be the last of several choose branches"))
+                  (decide body env earlier where add))
+                (let [c (expect (elab test env where) BOOL (at test where)
+                                "choose condition")]
+                  (decide body env (with earlier c) where add)
+                  (set earlier (with earlier (negate c)))))))))
+
+    (set decide
+         (fn [form env conditions outer add]
+           (let [where (at form outer)
+                 head (and (list? form) (sym? (. form 1)) (tostring (. form 1)))]
+             (case head
+               :action (let [n (length form)
+                             guarded? (= n 4)]
+                         (when (not (or guarded? (= n 3)))
+                           (fail where
+                                 "action inside on takes a name, an optional guard and a record"))
+                         (add {:name (sym-name (. form 2) where "action name")
+                               :input env.kind
+                               :guard (conjoin (if guarded?
+                                                   (with conditions
+                                                         (expect (elab (. form 3) env where)
+                                                                 BOOL where :guard))
+                                                   conditions)
+                                               where)
+                               :update (record-form (. form n) env where :update)
+                               :at where}))
+               :let (decide-all form 3 (bind (. form 2) env where) conditions where add)
+               :choose (choose form env conditions where add)
+               _ (fail where "on accepts only action, choose and let")))))
+
     (fn api.elaborate [name stmts]
       "Elaborate a machine named by the symbol `name` from its statement forms."
       (let [where (at name)
@@ -425,6 +529,16 @@
                               " has different types in different inputs")))
                 _ (tset shared f.name f.type)))))
         (let [state-decl (by-name m.state)]
+          (fn action-env [kind who w]
+            (let [input (. input-kinds kind)]
+              (when (not input)
+                (fail w (.. who " uses undeclared input " (tostring kind))))
+              {:vars {} : helpers : state-decl :state state-decl : input : kind}))
+
+          (fn add-action [a]
+            (claim! a.name a.at :action)
+            (table.insert m.actions a))
+
           (each [_ s (ipairs stmts)]
             (let [w (at s where)
                   head (tostring (. s 1))]
@@ -476,31 +590,24 @@
                           (set m.params params)
                           (set m.init {: requires : fields :at w})))
                 :action (let [aname (sym-name (. s 2) w "action name")
-                              kind (. s 3)
                               _ (when (not= 5 (length s))
                                   (fail w
                                         "action takes a name, an input kind, a guard and a record"))
-                              input (. input-kinds kind)
-                              _ (when (not input)
-                                  (fail w
-                                        (.. "action " aname
-                                            " uses undeclared input "
-                                            (tostring kind))))
-                              env {:vars {}
-                                   : helpers
-                                   : state-decl
-                                   :state state-decl
-                                   : input
-                                   : kind}]
-                          (claim! aname w :action)
-                          (table.insert m.actions
-                                        {:name aname
-                                         :input kind
-                                         :guard (expect (elab (. s 4) env w)
-                                                        BOOL w :guard)
-                                         :update (record-form (. s 5) env w
-                                                              :update)
-                                         :at w}))
+                              env (action-env (. s 3) (.. "action " aname) w)]
+                          (add-action {:name aname
+                                       :input (. s 3)
+                                       :guard (expect (elab (. s 4) env w)
+                                                      BOOL w :guard)
+                                       :update (record-form (. s 5) env w
+                                                            :update)
+                                       :at w}))
+                :on (let [env (action-env (. s 2) :on w)]
+                      (when (< (length s) 4)
+                        (fail w "on takes an input kind, a condition and actions"))
+                      (decide-all s 4 env
+                                  [(expect (elab (. s 3) env w) BOOL w
+                                           "on condition")]
+                                  w add-action))
                 :invariant (let [iname (sym-name (. s 2) w "invariant name")
                                  env {:vars {} : helpers :state state-decl}]
                              (when (not= 3 (length s))

@@ -20,5 +20,8 @@ Errors go to stderr with a nonzero exit and no partial document.
 Use the same source path for reproducible locations.
 The matrix removes only location fields when comparing declarations from different files.
 
+Add `--expand` before the filename to print the declaration with every `on`, `choose` and `let` rewritten to plain actions.
+The output is itself a machine with the same meaning.
+
 The public script delegates to [the host exporter](bin/export.fnl).
 Run `nix develop -c make check-package` for the standalone consumer and offline verifier checks.
