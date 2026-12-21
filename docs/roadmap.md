@@ -6,7 +6,7 @@ The [preservation contract](preservation.md) describes the evidence we have toda
 ## Shared semantics
 
 The M6 [elaboration guide](elaboration.md), [expression rules](semantics.md) and [shared cases](../conformance/README.md#shared-cases) describe how Fennel and Hy declarations become [portable IR](../ir/README.md).
-The [TypeScript reader](../hosts/typescript/README.md) now captures the same four examples.
+The [TypeScript reader](../hosts/typescript/README.md) now accepts the whole language, as Hy does.
 Keep independent expectations for new expressions and for decisions that produce identical successor states.
 
 ## After the turn policy

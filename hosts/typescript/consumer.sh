@@ -19,10 +19,13 @@ test ! -e "$work/custom/turn.d.cts"
 test ! -e "$work/custom/.cjs"
 test ! -e "$work/custom/.d.cts"
 echo "Standalone machine.ts keeps its basename"
-cp hosts/typescript/consumer.cts "$work/build/"
+(cd hosts/python && PYTHONPATH=.:../typescript:../../conformance uv run --locked python ../typescript/ts_machine.py build ../../examples/approval/policy.ts "$work/approval")
+cp "$work/approval/policy.cjs" "$work/build/approval.cjs"
+cp "$work/approval/policy.d.cts" "$work/build/approval.d.cts"
+cp hosts/typescript/consumer.cts hosts/typescript/approval-consumer.cts "$work/build/"
 cd "$work/build"
 set -- --strict --target es2022 --module node16 --lib es2022 --pretty false
-tsc "$@" consumer.cts
+tsc "$@" consumer.cts approval-consumer.cts
 cat > invalid.cts <<'EOF'
 import { initial, step } from "./turn.cjs";
 step(initial(2n), { type: "reply", stop: "stop", "calls?": false });
@@ -36,7 +39,20 @@ grep -F 'error TS2345' diagnostic >/dev/null && grep -F 'steered?' diagnostic >/
   exit 1
 }
 echo "TypeScript rejected the incomplete reply"
-cp turn.cjs consumer.cjs ../run/
+# An output's kind decides which fields it has.
+cat > outputs.cts <<'EOF'
+import { initial, step } from "./approval.cjs";
+const [, outputs] = step(initial(), { type: "request", tool: "shell" });
+for (const o of outputs) if (o.type === "refuse") o["call-id"];
+EOF
+if tsc "$@" --noEmit outputs.cts >diagnostic 2>&1; then
+  echo "TypeScript accepted a field of another output" >&2
+  exit 1
+fi
+grep -F 'call-id' diagnostic >/dev/null || { cat diagnostic >&2; exit 1; }
+echo "TypeScript rejected a field of another output"
+cp turn.cjs consumer.cjs approval.cjs approval-consumer.cjs ../run/
 cd ../run
 env -i "$node" consumer.cjs
+env -i "$node" approval-consumer.cjs
 echo "Standalone Node consumer passed refusal, steering, termination and malformed input checks"

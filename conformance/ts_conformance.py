@@ -112,9 +112,40 @@ def controls(work, case, source, machine, expected):
         reject(work, source, "tool$hchoice?: string", "limit?: string", "duplicate parameter limit")
         reject(work, source, "defaultValue(input.error, \"unknown\")", 'input["injected?"]', "injected?")
         reject(work, source, "function tools$q", "function tools$z", "unknown name escape")
+        reject(work, source, "return calls$q &&", "let live = calls$q; return live &&", "const")
         wrong = codec.read("ir", source_edit(work, source, STEERING))
         caught(work, machine, expected, emit(wrong), "retained refusals", "post.refusals", 2)
         return wrong
+    elif case == "approval":
+        for old, new, reason in [
+            ('at(state.allowed, input.tool)', 'at(state.allowed, "walk")', "not assignable"),
+            ("push(state.waiting, call)", "push(state.waiting, { id: 1n })", "missing in type"),
+            ("push(state.waiting, call)", "[call]", "use push or each"),
+            ("c => c.id === input.id", "c => c === input.id", "no overlap"),
+            ('type: "ask", call', 'type: "shout", call', "not assignable"),
+            ("credit: state.credit - 1n", "credit: state.credit / 2n", "unsupported operator /"),
+            ("find(state.waiting, c => c.id === input.id)", "state.waiting.length", "not assignable"),
+            ("const burst = 2n;", "const burst = 2n; let extra = 1n;", "expected one machine constant"),
+            ('name: "late"', 'name: "deny"', "duplicate or empty declaration deny"),
+            ("state.credit + 2n * input.ticks", "state.credit * input.ticks", "* needs a constant int operand"),
+        ]:
+            reject(work, source, old, new, reason)
+        # The outputs alone tell a call that ran from one that was refused.
+        silent = edit(code, "return a.emit ? [...result, outputs(a.emit, env)] : result;",
+                      "return a.emit ? [...result, outputs(a.emit, env).slice(1)] : result;")
+        caught(work, machine, expected, silent, "lost output", "outputs", 2)
+        early = edit(code, "queue.toSpliced(Number(i) - 1, 1)", "queue.toSpliced(0, 1)")
+        caught(work, machine, expected, early, "wrong item removed", "post.waiting", 6)
+    elif case == "dispatch":
+        always = edit(code, "emit.filter(x => !x.when || x.when(env))", "emit")
+        caught(work, machine, expected, always, "ignored condition", "outputs", 7)
+    elif case == "queues":
+        outer = edit(code, "const [queue, ...captured] = args.map(f => f(env));",
+                     "const [queue, ...captured] = args.map(f => f(env)).reverse();")
+        try:
+            caught(work, machine, expected, outer, "mixed captures", "action", 4)
+        except ValueError as exc:
+            codec.require("TypeError" in str(exc), str(exc))
 
 
 def turn_controls(work, path, machine, trace, wrong):
@@ -157,6 +188,9 @@ def check(work, case):
     comparison.check(machine, expected, actual, case, COMMAND)
     print(f"{case} TypeScript → JavaScript: {len(expected['events'])} handwritten observations match")
     wrong = controls(work, case, source, machine, expected)
+    if case in conformance.FINITE:
+        conformance.exhaust(work, case, path, machine,
+                            [("JavaScript", lambda m, trace: ts_replay.replay(module, m, trace))])
     if case in ("counter", "turn"):
         trace = ts_coverage.relation(work, case, path, machine, module, COMMAND)
         if case == "turn":
@@ -167,7 +201,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", nargs="?", choices=list(conformance.SOURCES))
     args = parser.parse_args()
-    for case in ([args.case] if args.case else ["clear", "counter", "probe", "turn"]):
+    ts_coverage.operations()
+    for case in ([args.case] if args.case else conformance.SOURCES):
         with TemporaryDirectory() as tmp:
             check(Path(tmp), case)
 

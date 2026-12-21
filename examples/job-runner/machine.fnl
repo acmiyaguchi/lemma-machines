@@ -2,6 +2,7 @@
 ;; breaker. A result counts only when it carries the current lease.
 (import-macros {: defmachine} :lemma-machines.macros)
 (defmachine job-runner
+  (const backoff 2)
   (state {:phase (enum :idle :running :backoff :succeeded :dead :cancelled)
           :circuit (enum :closed :open :half)
           :attempts int :max int :fails int :wait int :lease int
@@ -19,28 +20,25 @@
           {:phase :running :attempts (+ state.attempts 1) :lease (+ state.lease 1)})
   (action stale :result
           (or (not= state.phase :running) (not (mine? input.lease state.lease))) {})
-  (action succeed :result
-          (and (= state.phase :running) (mine? input.lease state.lease) input.ok?)
-          {:phase :succeeded :circuit :closed :fails 0 :error nil})
-  (action die :result
-          (and (= state.phase :running) (mine? input.lease state.lease) (not input.ok?)
-               (or input.fatal? (>= state.attempts state.max)))
-          {:phase :dead :error (default input.error "unknown")})
-  (action retry :result
-          (and (= state.phase :running) (mine? input.lease state.lease) (not input.ok?)
-               (not input.fatal?) (< state.attempts state.max))
-          {:phase :backoff :wait 2 :fails (+ state.fails 1)
-           :circuit (if (trip? state.circuit state.fails) :open state.circuit)
-           :error input.error})
-  (action wait-tick :tick (and (= state.phase :backoff) (> state.wait 1))
-          {:wait (- state.wait 1)})
-  (action wake :tick (and (= state.phase :backoff) (<= state.wait 1))
-          {:phase :idle :wait 0 :circuit (if (= state.circuit :open) :half state.circuit)})
+  ;; Independent guards here, so the determinism check covers the last attempt.
+  (on :result (and (= state.phase :running) (mine? input.lease state.lease))
+    (action succeed input.ok? {:phase :succeeded :circuit :closed :fails 0 :error nil})
+    (action die (and (not input.ok?) (or input.fatal? (>= state.attempts state.max)))
+            {:phase :dead :error (default input.error "unknown")})
+    (action retry (and (not input.ok?) (not input.fatal?) (< state.attempts state.max))
+            {:phase :backoff :wait backoff :fails (+ state.fails 1)
+             :circuit (if (trip? state.circuit state.fails) :open state.circuit)
+             :error input.error}))
+  (on :tick (= state.phase :backoff)
+    (choose
+      (> state.wait 1) (action wait-tick {:wait (- state.wait 1)})
+      :else (action wake {:phase :idle :wait 0
+                          :circuit (if (= state.circuit :open) :half state.circuit)})))
   (action cancel :cancel
           (or (= state.phase :idle) (= state.phase :running) (= state.phase :backoff))
           {:phase :cancelled})
   (invariant attempts-bounded (and (>= state.attempts 0) (<= state.attempts state.max)))
-  (invariant wait-in-range (and (>= state.wait 0) (<= state.wait 2)))
+  (invariant wait-in-range (and (>= state.wait 0) (<= state.wait backoff)))
   (invariant fails-bounded (and (>= state.fails 0) (<= state.fails state.attempts)))
   (invariant running-counts-attempt (or (not= state.phase :running) (< state.fails state.attempts)))
   (invariant lease-tracks-attempts (= state.lease state.attempts))

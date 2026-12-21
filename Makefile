@@ -110,6 +110,7 @@ chord-alloy:
 .PHONY: portable portable-models
 portable:
 	cd hosts/python && PYTHONPATH=.:../../conformance uv run --locked python -m unittest -v
+	cd hosts/python && PYTHONPATH=.:../../conformance uv run --locked python ../../conformance/surfaces.py
 	cd hosts/python && PYTHONPATH=.:../../conformance uv run --locked python ../../conformance/conformance.py $(CASE)
 
 portable-models:

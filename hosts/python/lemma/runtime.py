@@ -1,14 +1,11 @@
 """Replay independent observations, recording the first divergent event."""
 from copy import deepcopy
+from pathlib import Path
 
 from .backend import Failure, Machine
 from .codec import encode, require
-from .schema import unpack
-
-
-def slots(fields, row):
-    return [([] if f["name"] not in row else [row[f["name"]]])
-            if "of" in f["type"] else row[f["name"]] for f in fields]
+from .frontend import parse
+from .schema import pack, unpack
 
 
 def arguments(fields, values):
@@ -43,14 +40,16 @@ def observe(machine, event):
                 except Failure as exc:
                     if exc.kind != "evaluation":
                         raise
-                result, out["action"] = machine.step_with_action(state, data)
+                result, out["action"], *emitted = machine.step_with_action(state, data)
                 require(result is not state and result is not data, "aliased successor")
             finally:
                 require(encode(before) == encode([state, data]), "step mutated caller data")
     except Failure as exc:
         out["failure"] = exc.kind
     else:
-        out["post"] = slots(m["state"], result)
+        out["post"] = pack(m["state"], result)
+        for outputs in emitted if "init" not in event else ():
+            out["outputs"] = [dict(kind=o["type"], args=pack(machine.outputs[o["type"]], o)) for o in outputs]
     return out
 
 
@@ -65,6 +64,17 @@ def compare(expected, actual, source, command):
         a, b = (t["events"][i:i+1] for t in (expected, actual))
         if encode(a) != encode(b):
             raise AssertionError(f"{source} event {i+1}\nexpected {a}\nobserved {b}\nreplay with {command}")
+
+
+def queens(n, mutant=False):
+    """The declaration in queens.hy at another size, or without one diagonal."""
+    path = Path(__file__).with_name("queens.hy")
+    text = path.read_text().replace("(const n 4)", f"(const n {n})")
+    if mutant:
+        fault = " (not= taken (- c apart))"
+        require(fault in text, "queens fault not found")
+        text = text.replace(fault, "")
+    return parse(text, str(path))
 
 
 def boards(m, n):
@@ -85,7 +95,7 @@ def boards(m, n):
         if r == n:
             results.add("".join(map(str, cols)))
         for c in range(1, n+1):
-            data = {"type": f"col{c}"}
+            data = {"type": f"col-{c}"}
             enabled = machine.enabled(s, data)
             if enabled:
                 require(len(enabled) == 1 and r < n, "bad placement dispatch")

@@ -1,22 +1,15 @@
-;; Generate a bounded Hy declaration by enumerating signed diagonal offsets.
-(import lemma.frontend [parse])
-
-(defn build [n [mutant False]]
-  (when (not (in n [4 8])) (raise (ValueError "expected 4 or 8")))
-  (setv cols (range 1 (+ n 1))
-        fields (.join " " (gfor r cols f":q{r} int"))
-        empty (.join " " (gfor r cols f":q{r} 0"))
-        forms [(+ f"(defmachine queens{n} (state " "{:row int " fields "})"
-                  " (init [] {:row 0 " empty "})")])
-  (for [c cols] (.append forms (+ f"(input :col{c} " "{})")))
-  (for [r cols c cols]
-    (setv tests [f"(= state.row {(- r 1)})"])
-    (for [prev (range 1 r)
-          slope (if mutant [0 1] [0 1 -1])]
-      (setv blocked (+ c (* slope (- r prev))))
-      (when (<= 1 blocked n)
-        (.append tests f"(not= state.q{prev} {blocked})")))
-    (setv guard (if (= 1 (len tests)) (get tests 0) (+ "(and " (.join " " tests) ")")))
-    (.append forms (+ f"(action place{r}-{c} :col{c} {guard} " "{"
-                      f":row {r} :q{r} {c}" "})")))
-  (parse (+ (.join "\n" forms) ")") f"queens{n}.hy"))
+; One input per column. A step places the next row's queen in that column.
+(defmachine queens
+  (const n 4)
+  (state {:row int :q (array n int)})
+  (for [c 1 n] (input [:col c]))
+  (init [] {:row 0 :q 0})
+  (for [c 1 n]
+    (action [:place c] [:col c]
+      (and (< state.row n)
+           (for [p 1 n]
+             (let [taken (at state.q p)
+                   apart (- (+ state.row 1) p)]
+               (or (> p state.row)
+                   (and (not= taken c) (not= taken (+ c apart)) (not= taken (- c apart)))))))
+      {:row (+ state.row 1) :q (put state.q (+ state.row 1) c)})))

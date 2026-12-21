@@ -1,0 +1,26 @@
+;; TwoPhase with durable prepare messages and a single coordinator decision.
+(import-macros {: defmachine} :lemma-machines.macros)
+(defmachine two-phase
+  (const n 2)
+  (state {:decision (enum :none :commit :abort)
+          :rm (array n (enum :working :prepared :committed :aborted))
+          :sent (array n bool) :seen (array n bool)})
+  (input :commit) (input :abort)
+  (for [i 1 n]
+    (input [:prepare i]) (input [:decline i]) (input [:receive-prepare i])
+    (input [:receive-commit i]) (input [:receive-abort i]))
+  (init [] {:decision :none :rm :working :sent false :seen false})
+  (for [i 1 n]
+    (on [:prepare i] (= (at state.rm i) :working)
+      (action [:do-prepare i] {:rm (put state.rm i :prepared) :sent (put state.sent i true)}))
+    (on [:decline i] (= (at state.rm i) :working)
+      (action [:do-decline i] {:rm (put state.rm i :aborted)}))
+    (on [:receive-prepare i] (and (= state.decision :none) (at state.sent i))
+      (action [:do-receive-prepare i] {:seen (put state.seen i true)}))
+    (on [:receive-commit i] (= state.decision :commit)
+      (action [:do-receive-commit i] {:rm (put state.rm i :committed)}))
+    (on [:receive-abort i] (= state.decision :abort)
+      (action [:do-receive-abort i] {:rm (put state.rm i :aborted)})))
+  (on :commit (= state.decision :none)
+    (action do-commit (and (for [i 1 n] (at state.seen i))) {:decision :commit}))
+  (action do-abort :abort (= state.decision :none) {:decision :abort}))

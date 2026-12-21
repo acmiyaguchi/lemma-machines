@@ -7,6 +7,7 @@ The [job runner](job-runner/machine.fnl) is a larger policy with bounded retries
 Check its model with `nix develop -c make models MACHINES=examples/job-runner`.
 
 The [batch run](batch/README.md) checks a shipped policy together with the runtime that calls it.
+The [approval gate](approval/README.md) decides which tool calls run, in all three languages.
 The [session mailbox](mailbox/README.md) uses records and queues that have no limit in production.
 
 ## Five offline search examples
@@ -43,7 +44,7 @@ The [Chord comparison](chord/README.md#alloy-comparison) uses a separate shell f
 |---|---:|---:|---:|---:|
 | Queens, N=4 and N=8 | 17 and 2,057 prefixes | 0.857 s | 785 worklists at N=4 | 1 s |
 | Two-phase commit | 56 | 0.091 s | 56 | 1 s |
-| Klotski | 24,074 discovered through first goal | 4.694 s | 4 sample positions | 1 s |
+| Klotski | 24,048 discovered through first goal | 4.694 s | 4 sample positions | 1 s |
 | Single-decree Paxos | 3,921 | 1.315 s | 3,921 | 6 s |
 | [Chord](chord/README.md) | 2,577 and 17,851 corrected states, two partial original searches | 4.605 s | See Alloy comparison | — |
 
@@ -55,8 +56,9 @@ Only the fixed bounds below were checked.
 
 ## Execution and replay
 
-No language extension is needed.
-[The shared example code](lib.fnl) expands these fixed sizes into ordinary integer fields, nullary initialization and tagged inputs.
+Each problem is a declaration in [`problems/`](problems/queens.fnl) that uses constants, ranges and arrays.
+The file with the same name in this directory holds its search and checks, and changes the declaration to plant a fault or pick another size.
+A [coverage test](../hosts/fennel/tests/coverage_test.fnl) requires every form of the language to appear in some example.
 A tag names a complete choice, including the participant, value or direction where relevant.
 The bounds are built beside the fields and expanded by the [domain library](../verification/domains/domain.fnl).
 These examples use a single initial state and byte-sized nonnegative field values.
@@ -71,7 +73,7 @@ The regenerated trace must be byte-identical, including enabled names and select
 Agreement on a faulty variant demonstrates that the defect is in the shared policy.
 The separate property checks detect that defect.
 
-### M1 · [N-Queens](queens.fnl)
+### M1 · [N-Queens](problems/queens.fnl)
 
 The state stores a prefix length from 0 through N and one column per row, with zero for unused rows.
 Each of N inputs proposes a column for the next row.
@@ -86,7 +88,7 @@ The [TLC observer](reference/Boards.tla) emits every completed board when the re
 Exact set comparison gives `2413` and `3142`.
 The local N=8 check finds 92 distinct boards with rotations and reflections counted separately.
 
-### M2 · [Two-phase commit](commit.fnl)
+### M2 · [Two-phase commit](problems/commit.fnl)
 
 One coordinator and two participants use the [TwoPhase](https://github.com/tlaplus/examples/blob/59fd4c8af32d7e4d6787a5547a8955a0e0aa893e/specifications/transaction_commit/TwoPhase.tla) actions.
 Participant codes 0–3 mean working, prepared, committed and aborted.
@@ -106,7 +108,7 @@ The mutant permits commitment with one prepare.
 Participant 1 declines, participant 2 prepares, the coordinator receives that prepare and commits, and participant 2 receives commit.
 The two final decisions conflict.
 
-### M3 · [Klotski](klotski.fnl)
+### M3 · [Klotski](problems/klotski.fnl)
 
 The ten pieces begin in the [SlidingPuzzles](https://github.com/tlaplus/examples/blob/59fd4c8af32d7e4d6787a5547a8955a0e0aa893e/specifications/SlidingPuzzles/SlidingPuzzles.tla) layout.
 Each anchor lies in 0 through 4 minus its width horizontally and 0 through 5 minus its height vertically.
@@ -128,7 +130,7 @@ It checks equality with the upstream initial layout and exact set equality betwe
 TLC checks these four local comparisons.
 The minimality argument comes from local breadth-first search.
 
-### M4 · [Single-decree Paxos](paxos.fnl)
+### M4 · [Single-decree Paxos](problems/paxos.fnl)
 
 The [reference run](reference/run.sh) restricts [Paxos.tla](https://github.com/tlaplus/examples/blob/59fd4c8af32d7e4d6787a5547a8955a0e0aa893e/specifications/Paxos/Paxos.tla) to ballots 0 and 1 and uses -1 for None.
 It keeps the upstream transitions and vote definition and omits the proof suffix beginning at the Voting instance.

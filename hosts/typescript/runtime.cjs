@@ -1,4 +1,4 @@
-// Compile checked v1 expressions and dispatch to JavaScript closures.
+// Compile checked expressions and dispatch to JavaScript closures.
 // This file and the normalized data form a standalone CommonJS module.
 "use strict";
 
@@ -25,12 +25,19 @@ function accepts(t, value) {
     case "str": return typeof value === "string" && value.isWellFormed();
     case "enum": return t.values.includes(value);
     case "option": return value === undefined || accepts(t.of, value);
+    case "queue": return Array.isArray(value) && Array.from(value).every(x => accepts(t.of, x));
+    case "record": return plain(value) && Reflect.ownKeys(value).every(k => t.fields.some(f => f.name === k))
+      && t.fields.every(f => accepts(f.type, Object.hasOwn(value, f.name) ? value[f.name] : undefined));
     default: throw Error(`unsupported type ${t.kind}`);
   }
 }
 
+function plain(row) {
+  return row !== null && typeof row === "object" && Object.getPrototypeOf(row) === Object.prototype;
+}
+
 function validate(fields, row, tagged = false) {
-  if (!row || typeof row !== "object" || Object.getPrototypeOf(row) !== Object.prototype)
+  if (!plain(row))
     throw new Failure("malformed");
   for (const key of Reflect.ownKeys(row)) {
     if (!(tagged && key === "type") && !fields.some(f => f.name === key))
@@ -42,23 +49,33 @@ function validate(fields, row, tagged = false) {
   }
 }
 
+const within = (queue, i) => i >= 1n && i <= BigInt(queue.length);
+const present = entries => Object.fromEntries(entries.filter(([, value]) => value !== undefined));
+
 function compile(m) {
   const helpers = new Map();
   const inputs = new Map(m.inputs.map(i => [i.kind, i.fields]));
 
-  function expression(e, params = []) {
+  // env holds state, input, args for the current helper and item for a find.
+  function expression(e, params = [], own) {
     switch (e.op) {
       case "lit": return () => e.value;
       case "none": return () => undefined;
-      case "some": return expression(e.arg, params);
+      case "some": return expression(e.arg, params, own);
+      case "queue": return () => [];
       case "var": {
+        if (e.name === own) return env => env.item;
+        if (own && e.name.startsWith(own + ".")) {
+          const field = e.name.slice(own.length + 1);
+          return env => Object.hasOwn(env.item, field) ? env.item[field] : undefined;
+        }
         const index = params.findIndex(p => p.name === e.name);
         return env => env.args[index];
       }
       case "state": case "input":
         return env => Object.hasOwn(env[e.op], e.field) ? env[e.op][e.field] : undefined;
     }
-    const args = e.args.map(a => expression(a, params));
+    const args = e.args.map(a => expression(a, params, own));
     const [a, b] = args;
     switch (e.op) {
       case "call": {
@@ -88,6 +105,30 @@ function compile(m) {
       case ">=": return env => a(env) >= b(env);
       case "+": return env => checked(a(env) + b(env));
       case "-": return env => checked(a(env) - b(env));
+      case "length": return env => BigInt(a(env).length);
+      case "push": {
+        const { of } = e.type;
+        const item = of.kind !== "record" ? args[1] : env =>
+          present(of.fields.map((f, i) => [f.name, args[i + 1](env)]));
+        return env => [...a(env), item(env)];
+      }
+      case "remove": return env => {
+        const queue = a(env), i = b(env);
+        return within(queue, i) ? queue.toSpliced(Number(i) - 1, 1) : queue;
+      };
+      case "item": return env => {
+        const queue = a(env), i = b(env);
+        if (!within(queue, i)) return undefined;
+        const item = queue[Number(i) - 1];
+        return e.field === undefined ? item : Object.hasOwn(item, e.field) ? item[e.field] : undefined;
+      };
+      case "find": {
+        const test = expression(e.body, e.params, e.item);
+        return env => {
+          const [queue, ...captured] = args.map(f => f(env));
+          return BigInt(queue.findIndex(item => test({ args: captured, item })) + 1);
+        };
+      }
       default: throw Error(`unsupported expression ${e.op}`);
     }
   }
@@ -119,7 +160,15 @@ function compile(m) {
 
   const actions = m.actions.map(a => ({
     name: a.name, input: a.input, guard: expression(a.guard), update: updates(a.update),
+    emit: a.emit?.map(x => ({
+      kind: x.kind, when: x.when && expression(x.when),
+      fields: x.fields.map(f => [f.field, expression(f.value)]),
+    })),
   }));
+  function outputs(emit, env) {
+    return emit.filter(x => !x.when || x.when(env)).map(x =>
+      ({ type: x.kind, ...present(x.fields.map(([name, value]) => [name, value(env)])) }));
+  }
   function* matching(state, input) {
     validate(m.state, state);
     if (!input || !Object.hasOwn(input, "type") || !inputs.has(input.type))
@@ -133,12 +182,16 @@ function compile(m) {
     return Array.from(matching(state, input), a => a.name);
   }
   function stepWithAction(state, input) {
-    for (const a of matching(state, input))
-      return [a.update({ state, input }), a.name];
+    for (const a of matching(state, input)) {
+      const env = { state, input };
+      const result = [a.update(env), a.name];
+      return a.emit ? [...result, outputs(a.emit, env)] : result;
+    }
     throw new Failure("disabled");
   }
   function step(state, input) {
-    return stepWithAction(state, input)[0];
+    const [result, , emitted] = stepWithAction(state, input);
+    return emitted ? [result, emitted] : result;
   }
   return { initial, enabled, step, stepWithAction };
 }

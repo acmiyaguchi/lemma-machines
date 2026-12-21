@@ -40,15 +40,32 @@ In a Hy program run with `uv run --locked hy`, the macro returns an executable m
 
 [The macro](lemma/macros.hy) checks raw forms before expansion.
 [The frontend](lemma/frontend.py) and [type checker](lemma/schema.py) reject arbitrary calls, undeclared fields, invalid helper scopes and type errors.
-[The codec](lemma/codec.py) restricts tokens before invoking Hy's reader, validates records and checks canonical bytes by reprinting.
-It accepts only [lemma-ir and lemma-trace version 1](../../ir/README.md).
+[The elaborator](lemma/elaborate.py) rewrites ranges, arrays, records, `let` and `choose` as the Fennel one does, and TypeScript uses it too.
+[The codec](lemma/codec.py) reads a small fixed grammar, validates records and checks canonical bytes by reprinting.
+It accepts [versions 1 to 3](../../ir/README.md) of `lemma-ir` and `lemma-trace`.
 Use `lemma.codec.read("ir", text)` and pass the result to `lemma.backend.Machine`.
-Only generated forms are compiled by Hy.
-The emit command prints those forms for inspection, with the constant pool and runtime functions supplied by [the backend](lemma/backend.py).
+The backend compiles only Python source that it generated.
+The emit command prints that source for inspection, with the constant pool and runtime functions supplied by [the backend](lemma/backend.py).
 Use `initial(*args)`, `enabled(state, input)`, `step(state, input)` and `step_with_action(state, input)` for execution.
 The last returns a pair of successor and action name.
+When a machine declares outputs, `step` returns `(state, outputs)` and `step_with_action` returns `(state, action, outputs)`.
+A queue is a Python list, and a step never changes one it was given.
+
+## The language in Hy
+
+Every form in the [language reference](../../docs/machine-language.md) works in Hy, with three differences in spelling.
+
+| Fennel | Hy |
+| --- | --- |
+| `true`, `false`, `nil` | `True`, `False`, `None` |
+| `{: name}` | `{:name name}` |
+| `;;` comments and `(import-macros ...)` | `;` comments and no import |
+
+The [approval policy](../../examples/approval/policy.hy) uses most of them.
+A `let` value used twice is evaluated twice here, while compiled Fennel evaluates it once.
 
 ## Cross-host checks
 
 From the repository root run `nix develop -c make portable` with uv installed.
+It also [prints every Fennel machine as Hy](../../conformance/surfaces.py) and requires the same bytes from both elaborators.
 See the [shared cases](../../conformance/README.md#shared-cases) for the independent expectations and the [Fennel exporter](../fennel/README.md#exporting-fennel-from-another-project) for the other frontend.

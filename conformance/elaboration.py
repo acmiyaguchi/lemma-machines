@@ -56,32 +56,30 @@ def check_joins(machines):
                           f"{origin} wrong join for {field}: {values[field]}")
 
 
-# Each row names a failure class, a single source edit per host, and the
-# diagnostic fragments required from the Fennel and Hy implementations.
+# Each row names a failure class, a single source edit per host and the
+# diagnosis both must give. The two elaborators share no code.
 REJECTIONS = {
     "clear": [
         ("unknown target", (":flag nil", ":missing nil"), (":flag None", ":missing None"),
-         "undeclared field missing", "undeclared field missing"),
+         "undeclared field missing"),
         ("integer range", (":count 0", ":count 9223372036854775808"),
-         (":count 0", ":count 9223372036854775808"),
-         "only integers are supported", "unsupported v1 value 9223372036854775808"),
+         (":count 0", ":count 9223372036854775808"), "only integers are supported"),
     ],
     "counter": [
         ("enum membership", ("(= state.mode :counting)", "(= state.mode :paused)"),
-         ("(= state.mode :counting)", "(= state.mode :paused)"),
-         '"paused" is not one of', "literal outside enum"),
+         ("(= state.mode :counting)", "(= state.mode :paused)"), '"paused" is not one of'),
         ("initializer scope", ("(> limit 0)", "(> state.limit 0)"),
-         ("(> limit 0)", "(> state.limit 0)"), "state is not available here", "unbound state limit"),
+         ("(> limit 0)", "(> state.limit 0)"), "state is not available here"),
     ],
     "probe": [
         ("unrelated branches", ("input.keep false nil", "input.keep false 1"),
-         ("input.keep False None", "input.keep False 1"), "if branches have unrelated types", "unrelated"),
+         ("input.keep False None", "input.keep False 1"), "if branches have unrelated types"),
         ("wrong input variant", ("input.keep :yes", "input.v :yes"),
-         ("input.keep :yes", "input.v :yes"), "input classify has no field v", "unbound input v"),
+         ("input.keep :yes", "input.v :yes"), "input classify has no field v"),
         ("strict predicate", ("(not state.ready)", "(not state.a)"),
-         ("(not state.ready)", "(not state.a)"), "not expects bool", "not needs booleans"),
+         ("(not state.ready)", "(not state.a)"), "not expects bool"),
         ("helper scope", ("(defn one [] 1)", "(defn one [] state.a)"),
-         ("(defn one [] 1)", "(defn one [] state.a)"), "state is not available here", "unbound state a"),
+         ("(defn one [] 1)", "(defn one [] state.a)"), "state is not available here"),
     ],
 }
 
@@ -93,16 +91,16 @@ def rejections(work, case, export, fennel_source, hy_source):
         codec.require(before in text, f"missing rejection edit {before} in {path}")
         return text.replace(before, after, 1)
 
-    for label, fnl, hy, f_error, h_error in REJECTIONS.get(case, []):
+    for label, fnl, hy, message in REJECTIONS.get(case, []):
         bad = work / f"bad-{case}.fnl"
         bad.write_text(edit(fennel_source, fnl))
         result = export(work, bad)
-        codec.require(result.returncode and not result.stdout and f_error in result.stderr,
+        codec.require(result.returncode and not result.stdout and message in result.stderr,
                       f"Fennel {label}: {result.stderr}")
         try:
             codec.write("ir", parse(edit(hy_source, hy), str(hy_source)))
         except ValueError as exc:
-            codec.require(h_error in str(exc), f"Hy {label}: {exc}")
+            codec.require(message in str(exc), f"Hy {label}: {exc}")
         else:
             raise AssertionError(f"Hy accepted {label}")
         print(f"{case} Fennel and Hy reject {label}")

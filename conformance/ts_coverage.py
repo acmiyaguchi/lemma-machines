@@ -1,10 +1,12 @@
 """Independent test domains for exhaustive replay. Never derive them from the export."""
 from itertools import product
 
+import cases
 import comparison
 import conformance
 from lemma import codec
 from lemma.runtime import replay as python_replay
+from ts_machine import surface
 import ts_replay
 
 
@@ -107,3 +109,30 @@ def relation(work, case, path, machine, module, command):
         check_coverage_controls(trace)
         steering(work, path, machine, js)
     return trace
+
+
+# Every form a TypeScript declaration can produce. The paired cases must use all
+# of them, so none is supported on paper only.
+OPERATIONS = set("""* + - < <= = > >= and at choose const count default defn emit enum find first for if
+    init input invariant length let max min not not= on option or output push put queue remove requires
+    some? state action array when""".split())
+
+
+def operations():
+    used, helpers = set(), set()
+
+    def visit(form):
+        if form["k"] == "call":
+            used.add(form["items"][0]["parts"][0])
+        for x in form.get("items", []):
+            visit(x)
+        for _, x in form.get("entries", []):
+            visit(x)
+    for case in cases.CASES:
+        for statement in surface(cases.source(case, "ts"))["statements"]:
+            if statement["items"][0]["parts"] == ["defn"]:
+                helpers.add(statement["items"][1]["parts"][0])
+            visit(statement)
+    codec.require(not OPERATIONS - used, f"no TypeScript case uses {sorted(OPERATIONS - used)}")
+    codec.require(not used - OPERATIONS - helpers, f"unlisted forms {sorted(used - OPERATIONS - helpers)}")
+    print(f"the TypeScript cases use all {len(OPERATIONS)} forms")

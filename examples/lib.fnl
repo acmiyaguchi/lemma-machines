@@ -4,6 +4,7 @@
 (local interp (require :verification.reference.interpreter))
 (local runner (require :verification.fixtures.runner))
 (local domain (require :verification.domains.domain))
+(local mutants (require :verification.lib.mutants))
 (local M {})
 
 (fn M.machine [name]
@@ -35,6 +36,15 @@
         (when (os.getenv :SHOW_SOURCE) (print text (runner.view bounds)))
         {:src {: text : filename} : m : d :api (fennel.eval text {: filename})}))
     {: emit : field : action : build : bounds}))
+
+;; Read a declaration from problems/, with an optional edit for a planted fault.
+(fn M.problem [name bounds ?edits]
+  (let [filename (.. "examples/problems/" name ".fnl")
+        text (accumulate [text (runner.read-file filename) _ [from to] (ipairs (or ?edits []))]
+               (mutants.replace-once text from to))
+        m (assert (interp.parse text filename))]
+    (when (os.getenv :SHOW_SOURCE) (print text (runner.view bounds)))
+    {:src {: text : filename} : m :d (domain.build m bounds) :api (fennel.eval text {: filename})}))
 
 ;; Keep construction helpers here and share search and replay with verification.
 (local search (require :verification.exploration.search))

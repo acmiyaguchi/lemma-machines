@@ -50,7 +50,8 @@ Action order determines priority even when the names would sort differently.
    Initialization fills omitted options with absence and a step retains omitted fields from the old state.
 
 Fennel also accepts [`on`, `choose` and `let`](machine-language.md#decision-trees), which rewrite to these same actions and expressions.
-They add no IR operation and are not yet available in Hy or TypeScript.
+They add no IR operation.
+[Hy and TypeScript](../hosts/python/lemma/elaborate.py) share a second implementation of the same rewrite.
 The Fennel turn policy uses them while the Hy and TypeScript versions write the plain actions, so the tree comparison doubles as a check of the rewrite.
 
 ## Expression records

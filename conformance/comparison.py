@@ -8,7 +8,7 @@ def query(e):
 
 
 def first_difference(machine, expected, actual):
-    for key in ("init", "pre", "input", "args", "enabled", "action", "failure", "post"):
+    for key in ("init", "pre", "input", "args", "enabled", "action", "failure", "post", "outputs"):
         if key not in expected and key not in actual:
             continue
         if key not in expected or key not in actual:

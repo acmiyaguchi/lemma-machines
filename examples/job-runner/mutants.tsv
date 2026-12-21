@@ -3,5 +3,5 @@
 (or (not= state.phase :running) (not (mine? input.lease state.lease)))	(not= state.phase :running)	survives	a result from an old lease is refused instead of ignored: only the handwritten cases notice
 :lease (+ state.lease 1)})	:lease state.lease})	inv_lease_tracks_attempts	a new attempt keeps the old lease
 (default input.error "unknown")	input.error	inv_dead_has_reason	a job dies without a reason
-{:phase :backoff :wait 2	{:phase :backoff :wait 3	inv_wait_in_range	backoff waits longer than the policy allows
+{:phase :backoff :wait backoff	{:phase :backoff :wait (+ backoff 1)	inv_wait_in_range	backoff waits longer than the policy allows
 (invariant running-counts-attempt (or (not= state.phase :running) (< state.fails state.attempts)))	(invariant attempts-again (>= state.attempts 0))	induction	reachable states stay safe, but nothing says a running attempt is not yet a failure

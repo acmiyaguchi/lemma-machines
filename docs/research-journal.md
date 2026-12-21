@@ -163,3 +163,18 @@ Both models now judge each accepted input directly, and the [heartbeat](../verif
 Hy and TypeScript do not have outputs yet.
 No application outside Fennel uses them, and porting now would triple the cost of changing the design.
 Their readers reject version 2 by name.
+
+## 2026-12-21 — Can a second elaborator agree byte for byte?
+
+Hy and TypeScript now accept the whole language, through one [Python elaborator](../hosts/python/lemma/elaborate.py) that shares no code with the [Fennel one](../hosts/fennel/src/lemma-machines/ir.fnl).
+Printing every Fennel machine as Hy and [comparing the results](../conformance/surfaces.py) covers far more than the paired files alone.
+All of them matched, including generated helper names.
+
+The paired files still matter, since a printed copy inherits any mistake in the Fennel source.
+Each new case has observations written by hand.
+Four cases also replay every reachable call in Lua, Python and JavaScript.
+
+The mailbox showed a cost.
+Its portable form is 516 KB because the format is a tree and repeats each shared `let` value.
+Reading it through the Hy reader took 55 seconds, so the codec now has its own small reader, and the Python backend generates Python source.
+A step then takes about 10 µs in Python and 8 µs in JavaScript, although both still evaluate a shared value more than once.

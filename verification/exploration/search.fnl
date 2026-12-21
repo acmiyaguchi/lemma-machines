@@ -2,7 +2,10 @@
 (local M {})
 
 (fn M.key [s fields]
-  (string.char (table.unpack (icollect [_ f (ipairs fields)] (. s f.name)))))
+  "One byte per number, since example domains are small, and text for the rest."
+  (table.concat (icollect [_ f (ipairs fields)]
+                  (let [v (. s f.name)]
+                    (if (= :number (type v)) (string.char v) (.. (tostring v) ";"))))))
 
 (fn M.transitions [machine s visit]
   (each [i input (ipairs machine.d.inputs)]

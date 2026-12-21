@@ -1,24 +1,12 @@
-;; One input per column. A row action writes the first unoccupied row.
+;; Every placement of queens, checked by an independent rule. The declaration
+;; is problems/queens.fnl.
 (local lib (require :examples.lib))
 (local M {})
 
 (fn M.build [n mutant]
-  (let [b (lib.machine (.. "queens" n))]
-    (b.field :row 0 0 n)
-    (for [r 1 n]
-      (b.field (.. "q" r) 0 0 n)
-      (for [c 1 n]
-        (let [guard [(.. "(= state.row " (- r 1) ")")]]
-          (for [i 1 (- r 1)]
-            (each [_ col (ipairs (if mutant [c (+ c (- r i))]
-                                     [c (+ c (- r i)) (- c (- r i))]))]
-              (when (<= 1 col n)
-                (table.insert guard (.. "(not= state.q" i " " col ")")))))
-          (when (= r 1) (b.emit "(input :col%d {})" c))
-          (b.emit "(action place%d-%d :col%d %s {:row %d :q%d %d})"
-                  r c c (if (= r 1) (. guard 1) (.. "(and " (table.concat guard " ") ")"))
-                  r r c))))
-    (b.build)))
+  (lib.problem :queens {:state {:row [0 n] :q [0 n]}}
+    [["(const n 4)" (.. "(const n " n ")")]
+     (when mutant [" (not= taken (- c apart))" ""])]))
 
 (fn board [s n]
   (let [cols []]

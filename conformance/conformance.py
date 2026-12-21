@@ -13,8 +13,7 @@ import elaboration
 import observations
 from lemma import codec
 from lemma.frontend import parse
-from lemma.queens import build
-from lemma.runtime import boards, compare, replay
+from lemma.runtime import boards, compare, queens as build, replay
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -71,6 +70,26 @@ def check_trace(work, case, machines, expected, command=None):
                       codec.read("trace", bridge("replay", path, trace_path), m))
             compare(expected, actual, label, command)
             print(f"{label}: {len(trace['events'])} observations match")
+
+
+# States and queries of the cases with outputs, arrays or queues, from the native
+# search and the number of inputs each domain file allows.
+FINITE = {"requests": (6, 53, 43), "approval": (1, 126, 20), "dispatch": (1, 9, 7), "queues": (1, 236, 11)}
+
+
+def exhaust(work, case, path, m, others=()):
+    """Replay every reachable call that the compiled Fennel module answered."""
+    roots, states, inputs = FINITE[case]
+    trace = codec.read("trace", bridge("relation", path), m)
+    asked = {codec.encode(e["pre"]) for e in trace["events"] if "pre" in e}
+    queries = [e for e in trace["events"] if "pre" in e]
+    found = {codec.encode(e["post"]) for e in trace["events"] if "init" in e and "post" in e}
+    codec.require((len(found), len(asked), len(queries)) == (roots, states, states * inputs),
+                  f"unexpected {case} domain: {len(found)}, {len(asked)}, {len(queries)}")
+    for name, run in [("Python", replay), *others]:
+        compare(trace, run(m, trace), f"{case} {name}", f"make portable CASE={case}")
+        print(f"{case} {name}: {len(queries)} reachable calls match compiled Fennel")
+    return trace
 
 
 def isolated(work):
@@ -130,6 +149,8 @@ def main():
                     elaboration.check_joins(machines)
                 elaboration.rejections(work, case, export, ROOT / path, src)
                 check_trace(work, case, machines, getattr(observations, case)())
+                if case in FINITE:
+                    exhaust(work, case, *machines[1][1:])
         if not args.case:
             isolated(work)
         if not args.case or args.case == "queens":

@@ -89,7 +89,7 @@ Two steps may leave the same state and emit the same outputs, and a trace still 
 Removing `outputs` and every `emit` gives a version 1 machine with the same transitions.
 
 The [Fennel codec](../hosts/fennel/src/lemma-machines/wire.fnl) reads and writes every version, and the [checked Lua adapter](../hosts/fennel/lua.fnl) runs them.
-The Python and TypeScript hosts support version 1 only.
+The Python and TypeScript hosts read, write and run them too.
 
 ## Version 3: queues
 

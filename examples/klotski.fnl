@@ -1,36 +1,15 @@
-;; Fixed rectangles with one-cell translations. The four vertical dominoes
+;; The shortest solution of a sliding puzzle declared in problems/klotski.fnl. The four vertical dominoes
 ;; and four pawns are interchangeable in the upstream set-of-sets model.
 (local lib (require :examples.lib))
 (local M {})
-;; x, y, width, height, display label
+;; x, y, width, height, display label, used only to check and draw positions.
 (local pieces [[1 0 2 2 "K"] [1 2 2 1 "H"]
                [0 0 1 2 "A"] [3 0 1 2 "B"] [0 2 1 2 "C"] [3 2 1 2 "D"]
                [1 3 1 1 "a"] [2 3 1 1 "b"] [0 4 1 1 "c"] [3 4 1 1 "d"]])
-(local directions [[:left -1 0] [:up 0 -1] [:right 1 0] [:down 0 1]])
-
-(fn shift [axis i delta]
-  (let [v (.. "state." axis i)]
-    (case delta 0 v 1 (.. "(+ " v " 1)") _ (.. "(- " v " 1)"))))
 
 (fn M.build [mutant]
-  (let [b (lib.machine :klotski)]
-    (b.emit "(defn apart [x int y int w int h int u int v int a int b int]
-               (or (<= (+ x w) u) (<= (+ u a) x) (<= (+ y h) v) (<= (+ v b) y)))")
-    (each [i [x y w h] (ipairs pieces)]
-      (b.field (.. "x" i) x 0 (- 4 w))
-      (b.field (.. "y" i) y 0 (- 5 h))
-      (each [_ [dir dx dy] (ipairs directions)]
-        (let [nx (shift "x" i dx)
-              ny (shift "y" i dy)
-              tests [(.. "(>= " nx " 0)") (.. "(<= " nx " " (- 4 w) ")")
-                     (.. "(>= " ny " 0)") (.. "(<= " ny " " (- 5 h) ")")]]
-          (each [j [_ _ a b] (ipairs pieces)]
-            (when (and (not= i j) (not (and mutant (= i 3) (= j 1))))
-              (table.insert tests (string.format "(apart %s %s %d %d state.x%d state.y%d %d %d)"
-                                                  nx ny w h j j a b))))
-          (b.action (.. "p" i "-" dir) (.. "(and " (table.concat tests " ") ")")
-                    (.. ":x" i " " nx " :y" i " " ny)))))
-    (b.build)))
+  (lib.problem :klotski {:state {:x [0 3] :y [0 4]}}
+    [(when mutant [":when (not= i j)" ":when (and (not= i j) (not (and (= i 3) (= j 1))))"])]))
 
 (fn key [s]
   (fn pos [i] (+ (. s (.. "x" i)) (* 4 (. s (.. "y" i)))))

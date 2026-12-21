@@ -62,13 +62,45 @@ class CodecTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read("ir", f"(lemma-ir 1 {encode(bad)})")
 
-    def test_later_versions_are_refused_by_name(self):
-        text = write("ir", load("probe"))
-        for version in (2, 3):
-            with self.assertRaisesRegex(ValueError, f"unsupported version {version}"):
-                read("ir", text.replace("(lemma-ir 1 ", f"(lemma-ir {version} "))
-        with self.assertRaisesRegex(ValueError, "unsupported version 2"):
-            read("trace", '(lemma-trace 2 (record ("events" (seq)) ("machine" "m")))')
+    def test_each_document_has_one_version(self):
+        for case, version in (("probe", 1), ("requests", 2), ("approval", 3)):
+            m = load(case)
+            for kind, data in (("ir", m), ("trace", getattr(observations, case)())):
+                text = write(kind, data, m)
+                start = f"(lemma-{kind} {version} "
+                self.assertTrue(text.startswith(start), text[:20])
+                self.assertEqual(read(kind, text, m), data)
+                for other in {1, 2, 3} - {version}:
+                    with self.assertRaisesRegex(ValueError, "noncanonical"):
+                        read(kind, text.replace(start, f"(lemma-{kind} {other} "), m)
+                with self.assertRaisesRegex(ValueError, "unsupported version 4"):
+                    read(kind, text.replace(start, f"(lemma-{kind} 4 "), m)
+
+    def test_recheck_queues_and_outputs(self):
+        original = load("approval")
+
+        def finds(x):
+            if type(x) is dict:
+                if x.get("op") == "find":
+                    yield x
+                x = list(x.values())
+            if type(x) is list:
+                for y in x:
+                    yield from finds(y)
+        for change in (
+            lambda m: next(finds(m)).update(item="other"),
+            lambda m: next(finds(m))["params"].clear(),
+            lambda m: next(finds(m))["args"].pop(0),
+            lambda m: m["actions"][0]["emit"][0].update(kind="shout"),
+            lambda m: m["actions"][0]["emit"][0]["fields"].pop(),
+            lambda m: m["actions"][0].pop("emit"),
+            lambda m: m["inputs"][0]["fields"].append(dict(name="z", type=m["state"][-1]["type"])),
+            lambda m: m["state"][-1]["type"].update(of=dict(kind="queue", of=dict(kind="int"))),
+        ):
+            bad = deepcopy(original)
+            change(bad)
+            with self.assertRaises(ValueError):
+                write("ir", bad)
 
     def test_trace_slots(self):
         m = load("probe")
@@ -114,7 +146,7 @@ class FrontendTests(unittest.TestCase):
 
 class RuntimeTests(unittest.TestCase):
     def test_replay(self):
-        for case in ("clear", "counter", "turn", "probe"):
+        for case in cases.CASES:
             m = load(case)
             expected = getattr(observations, case)()
             compare(expected, replay(m, expected), case, "make portable")
@@ -160,6 +192,21 @@ class RuntimeTests(unittest.TestCase):
         for k in (MIN-1, MAX+1, 0.0):
             with self.assertRaises(Failure):
                 api.enabled(dict(api.initial(), a=k), {"type": "choose"})
+
+    def test_outputs_and_queues_belong_to_the_caller(self):
+        api = Machine(load("approval"))
+        first, outputs = api.step(api.initial(), {"type": "request", "tool": "shell"})
+        self.assertEqual(outputs, [{"type": "ask", "call-id": 1, "call-tool": "shell"}])
+        second, action, _ = api.step_with_action(first, {"type": "request", "tool": "write"})
+        self.assertEqual((action, [c["id"] for c in second["waiting"]]), ("hold", [1, 2]))
+        self.assertEqual(len(first["waiting"]), 1)
+        for _ in range(500):
+            second, _ = api.step(second, {"type": "request", "tool": "write"})
+        self.assertEqual(second["waiting"][-1]["id"], 502)
+        for bad in (None, {}, [None], [{"id": 1}], [{"id": 1, "tool": "read", "more": 0}], [{"id": True, "tool": "read"}]):
+            with self.assertRaises(Failure) as exc:
+                api.step(dict(first, waiting=bad), {"type": "request", "tool": "read"})
+            self.assertEqual(exc.exception.kind, "malformed")
 
     def test_later_guard_error_is_separate(self):
         src = """(defmachine guards (state {:n int}) (input :go {}) (init [] {:n 0})

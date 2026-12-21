@@ -2,13 +2,22 @@
 from lemma.codec import MIN, MAX
 
 
-def step(pre, tag, args, enabled, post=None, failure=None):
+def q(*items):
+    return {"queue": list(items)}
+
+
+def out(kind, *args):
+    return dict(kind=kind, args=list(args))
+
+
+def step(pre, tag, args, enabled, post=None, failure=None, outputs=None):
     event = dict(pre=pre, input=tag, args=args)
     if enabled is not None:
         event["enabled"] = enabled
     if failure:
         return dict(event, failure=failure)
-    return dict(event, action=enabled[0], post=post)
+    event.update(action=enabled[0], post=post)
+    return event if outputs is None else dict(event, outputs=outputs)
 
 
 def clear():
@@ -99,6 +108,120 @@ def diagonal():
     for i in range(1, 5):
         post = pre.copy()
         post[i-1] = post[4] = i
-        events.append(step(pre, f"col{i}", [], [f"place{i}-{i}"], post))
+        events.append(step(pre, f"col-{i}", [], [f"place-{i}"], post))
         pre = post
-    return dict(machine="queens4", events=events)
+    return dict(machine="queens", events=events)
+
+
+def requests():
+    asked = [[], True, [], "request", 0, 1]
+    refused = [[], True, [], "refuse", 1, 0]
+    cap = "tool-call loop exceeded safety cap"
+    return dict(machine="turn-requests", events=[
+        dict(init=[1, ["none"]], post=asked),
+        dict(init=[0, []], failure="requirement"),
+        step(asked, "reply", [True, [], False, "tool-use"], ["reply-refuse"], refused,
+             outputs=[out("refuse-tools", 1)]),
+        step(refused, "settled", [], ["refuse-cap"], [[True], True, [cap], "failed", 1, 0],
+             outputs=[out("notify", cap), out("finish", [cap])]),
+        step(asked, "reply", [True, ["boom"], False, "error"], ["reply-error"],
+             [[], True, ["boom"], "failed", 0, 1], outputs=[out("notify", "boom"), out("finish", ["boom"])]),
+        step([[], False, [], "poll", 0, 1], "polled", [False], ["poll-done"],
+             [[], False, [], "done", 0, 1], outputs=[out("finish", [])]),
+        step(refused, "polled", [False], [], failure="disabled"),
+    ])
+
+
+def approval():
+    # allowed-read, allowed-shell, allowed-write, credit, next, waiting [id, tool]
+    start = [True, False, False, 2, 1, q()]
+    two = q([1, "shell"], [2, "shell"])
+    many = q(*([i, "write"] for i in range(1, 6)))
+    return dict(machine="approval", events=[
+        dict(init=[], post=start),
+        step(start, "request", ["read"], ["run"], [True, False, False, 1, 2, q()], outputs=[out("run", 1, "read")]),
+        step(start, "request", ["shell"], ["hold"], [True, False, False, 2, 2, q([1, "shell"])],
+             outputs=[out("ask", 1, "shell")]),
+        step([True, False, False, 0, 3, q()], "request", ["read"], ["refuse"],
+             [True, False, False, 0, 4, q()], outputs=[out("refuse", 3, "busy")]),
+        step([True, False, False, 0, 3, two], "answer", ["always", 1], ["approve"],
+             [True, True, False, 0, 3, q([2, "shell"])], outputs=[out("run", 1, "shell")]),
+        step([True, False, False, 0, 3, two], "answer", ["once", 2], ["approve"],
+             [True, False, False, 0, 3, q([1, "shell"])], outputs=[out("run", 2, "shell")]),
+        step([True, False, False, 2, 6, many], "answer", ["deny", 3], ["deny"],
+             [True, False, False, 2, 6, q(*([i, "write"] for i in (1, 2, 4, 5)))],
+             outputs=[out("refuse", 3, "denied")]),
+        step(start, "answer", ["always", 1], ["late"], start, outputs=[]),
+        step([True, False, False, 1, 1, q()], "elapsed", [1], ["refill"], start, outputs=[]),
+        step(start, "elapsed", [0], [], failure="disabled"),
+        step(start, "elapsed", [MAX], ["refill"], failure="evaluation"),
+        step([True, False, False, 2, 2, q([1, "walk"])], "elapsed", [1], None, failure="malformed"),
+        step([True, False, False, 2, 2, q([1])], "elapsed", [1], None, failure="malformed"),
+    ])
+
+
+def mailbox():
+    # cancel?, first-up, follow-up, hid, job, jobs [id, key?], kind, two modes,
+    # n, next-job, next-seq, start?, steering
+    one = "one-at-a-time"
+    idle = [False, [], q(), 0, [], q(), "none", one, one, 0, 1, 1, False, q()]
+    turn = [False, [], q(), 1, [], q(), "turn", one, one, 1, 1, 2, False, q()]
+    steered = [False, [], q(), 1, [], q(), "turn", one, one, 1, 1, 3, False, q(2)]
+    free = [False, [], q(), 1, [], q(), "none", one, one, 1, 1, 3, False, q()]
+    keyed = [False, [], q(), 0, [], q([1, [4]], [2, []]), "none", one, one, 0, 3, 1, False, q()]
+    return dict(machine="mailbox", events=[
+        dict(init=[], post=idle),
+        step(idle, "offer", [False, True, []], ["offer"], turn,
+             outputs=[out("admitted", True, "follow-up", 1, True), out("started", 1, 1, 1)]),
+        step(turn, "offer", [False, False, [1]], ["offer"], steered,
+             outputs=[out("admitted", False, "steering", 2, False)]),
+        step(steered, "release", [[1]], ["release"], free, outputs=[out("released", "exit", [1], 1, q(2))]),
+        step(steered, "release", [[7]], ["stale-release"], steered, outputs=[]),
+        step(keyed, "request-job", [[4], False], ["request-job"], keyed, outputs=[out("requested", 1, True)]),
+        step(keyed, "next-job", [], ["start-job"],
+             [False, [], q(), 1, [1], q([2, []]), "exclusive", one, one, 0, 3, 1, False, q()],
+             outputs=[out("job-started", 1, 1)]),
+    ])
+
+
+def dispatch():
+    return dict(machine="dispatch", events=[
+        dict(init=[], post=[False, False, 0]),
+        step([False, False, 0], "assign", [1], ["assign"], [True, False, 3],
+             outputs=[out("start", 1), out("load", True, False)]),
+        step([True, False, 3], "assign", [1], ["assign"], [True, True, 7],
+             outputs=[out("start", 2), out("load", True, True)]),
+        step([True, True, 7], "assign", [1], ["full"], [True, True, 7], outputs=[]),
+        step([False, False, 3], "assign", [2], ["refuse"], [False, False, 3], outputs=[]),
+        step([True, True, 7], "free", [True, True], ["free"], [False, False, 7],
+             outputs=[out("stopped", 1), out("stopped", 2)]),
+        step([True, False, 3], "free", [False, True], ["free"], [True, False, 3], outputs=[]),
+        step([True, False, 3], "free", [False, False], [], failure="disabled"),
+        step([False, False, 0], "assign", [MAX], None, failure="evaluation"),
+    ])
+
+
+def queues():
+    # last-note, last-seq, next, open-local, open-remote, recent, waiting [note?, seq]
+    start = [[], 0, 1, True, False, q(), q()]
+    three = [[], 0, 4, True, False, q(0), q([[], 1], [[5], 2], [[], 3])]
+    return dict(machine="queues", events=[
+        dict(init=[], post=start),
+        step(start, "offer", ["local", [5]], ["offer"], [[], 0, 2, True, False, q(), q([[5], 1])], outputs=[]),
+        step(start, "offer", ["remote", []], ["refuse"], start, outputs=[out("refused", "remote")]),
+        step(three, "take", [2], ["take"], [[5], 2, 4, True, False, q(2), q([[], 1], [[], 3])],
+             outputs=[out("taken", q([[], 1], [[], 3]), [5], 2)]),
+        step(three, "take", [9], ["missing"], three, outputs=[]),
+        step(three, "offer", ["local", []], [], failure="disabled"),
+        step(start, "switch", ["remote"], ["switch"], [[], 0, 1, True, True, q(), q()], outputs=[]),
+    ])
+
+
+def board():
+    return dict(machine="queens", events=[
+        dict(init=[], post=[0, 0, 0, 0, 0]),
+        step([0, 0, 0, 0, 0], "col-1", [], ["place-1"], [1, 0, 0, 0, 1]),
+        step([1, 0, 0, 0, 1], "col-1", [], [], failure="disabled"),
+        step([1, 0, 0, 0, 1], "col-2", [], [], failure="disabled"),
+        step([1, 0, 0, 0, 1], "col-3", [], ["place-3"], [1, 3, 0, 0, 2]),
+    ])

@@ -4,9 +4,10 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const api = require(process.argv[2]);
-const { params, state, inputs, queries } = JSON.parse(fs.readFileSync(0, "utf8"), (_, value, context) =>
+const { params, state, inputs, outputs, queries } = JSON.parse(fs.readFileSync(0, "utf8"), (_, value, context) =>
   typeof value === "number" ? BigInt(context.source) : value);
 const variants = new Map(inputs.map(i => [i.kind, i.fields]));
+const declared = new Map((outputs ?? []).map(o => [o.kind, o.fields]));
 
 function malformed() {
   throw Object.assign(new Error("invalid slots"), { kind: "malformed" });
@@ -16,6 +17,11 @@ function unpack(fields, slots) {
   if (!Array.isArray(slots) || slots.length !== fields.length) malformed();
   return fields.map((f, i) => {
     const slot = slots[i];
+    if (f.type.kind === "queue") {
+      if (!Array.isArray(slot?.queue)) malformed();
+      const { of } = f.type;
+      return Object.freeze(of.kind === "record" ? slot.queue.map(x => Object.freeze(record(of.fields, x))) : slot.queue);
+    }
     if (f.type.kind !== "option") return slot;
     if (!Array.isArray(slot) || slot.length > 1) malformed();
     return slot[0];
@@ -27,13 +33,15 @@ function record(fields, slots) {
   return Object.fromEntries(fields.map((f, i) => [f.name, values[i]]).filter(([, v]) => v !== undefined));
 }
 
-function pack(row) {
-  assert.ok(Object.keys(row).every(k => state.some(f => f.name === k)), "undeclared successor field");
-  return state.map(f => {
+function pack(row, fields = state) {
+  assert.ok(Object.keys(row).every(k => fields.some(f => f.name === k)), "undeclared field");
+  return fields.map(f => {
     const present = Object.hasOwn(row, f.name);
     if (f.type.kind === "option") return present ? [row[f.name]] : [];
-    assert.ok(present, "missing successor field " + f.name);
-    return row[f.name];
+    assert.ok(present, "missing field " + f.name);
+    const value = row[f.name];
+    if (f.type.kind !== "queue") return value;
+    return { queue: f.type.of.kind === "record" ? value.map(x => pack(x, f.type.of.fields)) : value };
   });
 }
 
@@ -53,12 +61,16 @@ function observe(query) {
         if (error.kind !== "evaluation" && error.kind !== "malformed") throw error;
       }
       try {
-        [post, event.action] = api.stepWithAction(pre, input);
+        let emitted;
+        [post, event.action, emitted] = api.stepWithAction(pre, input);
+        assert.equal(emitted !== undefined, outputs !== undefined, "outputs differ from the declaration");
+        if (outputs) event.outputs = emitted.map(({ type, ...row }) =>
+          ({ kind: type, args: pack(row, declared.get(type)) }));
       } catch (error) {
         if (error.kind) assert.throws(() => api.step(pre, input), { kind: error.kind });
         throw error;
       }
-      const plain = api.step(pre, input);
+      const plain = outputs ? api.step(pre, input)[0] : api.step(pre, input);
       assert.deepEqual(plain, post);
       assert.notEqual(plain, post, "reused successor");
       for (const row of [plain, post]) {

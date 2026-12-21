@@ -1,14 +1,18 @@
 """Infer declaration types and recheck typed IR using the same closed rules."""
 from functools import reduce
-from .codec import MIN, MAX, raw, require
+from .codec import MIN, MAX, encode, raw, require
 
 BOOL, INT, STR, NONE = ({"kind": k} for k in ("bool", "int", "str", "none"))
-OPERATORS = set("and or not = not= < <= > >= + - if default some?".split())
+OPERATORS = set("and or not = not= < <= > >= + - if default some? push remove length".split())
 
 
-def record(x, keys, optional=""):
+def optional(t):
+    return t["kind"] == "option"
+
+
+def record(x, keys, extra=""):
     required = set(keys.split())
-    require(type(x) is dict and required <= x.keys() <= required | set(optional.split()),
+    require(type(x) is dict and required <= x.keys() <= required | set(extra.split()),
             f"expected fields {keys}, got {list(x) if type(x) is dict else type(x)}")
     if "at" in x:
         require(type(x["at"]) is str, "invalid source location")
@@ -24,9 +28,18 @@ def name(s):
     return s
 
 
-def typ(t, inferred=False):
+def typ(t, inferred=False, queue=False):
     require(type(t) is dict, "expected type")
     kind = t.get("kind")
+    if queue and kind == "queue":
+        record(t, "kind of")
+        of = t["of"]
+        if type(of) is dict and of.get("kind") == "record":
+            record(of, "kind fields")
+            require(fields(of["fields"]), "empty queue item")
+        else:
+            require(not optional(typ(of)), "optional queue item")
+        return t
     if kind == "option":
         record(t, "kind of")
         require(typ(t["of"], inferred)["kind"] not in ("none", "option"), "nested option")
@@ -53,6 +66,12 @@ def accepts(t, v):
         return type(v) is int and MIN <= v <= MAX
     if kind == "bool":
         return type(v) is bool
+    if kind == "queue":
+        return type(v) is list and all(accepts(t["of"], x) for x in v)
+    if kind == "record":
+        types = {f["name"]: f["type"] for f in t["fields"]}
+        return type(v) is dict and v.keys() <= types.keys() and all(
+            accepts(u, v.get(k)) for k, u in types.items())
     return type(v) is str and (kind == "str" or (kind == "enum" and v in t["values"]))
 
 
@@ -68,17 +87,17 @@ def index(items, key="name", ordered=False):
     return out
 
 
-def fields(xs, ordered=True):
+def fields(xs, ordered=True, queue=False):
     out = {}
     for k, f in index(xs, ordered=ordered).items():
         record(f, "name type")
         require(not ordered or k != "type", "reserved input tag")
-        out[k] = typ(f["type"])
+        out[k] = typ(f["type"], queue=queue)
     return out
 
 
 def option(t):
-    return t if t["kind"] == "option" else {"kind": "option", "of": t}
+    return t if optional(t) else {"kind": "option", "of": t}
 
 
 def members(t):
@@ -90,8 +109,8 @@ def join(a, b):
         return a
     if a == NONE or b == NONE:
         return option(b if a == NONE else a)
-    if "of" in a or "of" in b:
-        return option(join(a.get("of", a), b.get("of", b)))
+    if optional(a) or optional(b):
+        return option(join(a["of"] if optional(a) else a, b["of"] if optional(b) else b))
     require({a["kind"], b["kind"]} <= {"enum", "strlit", "str"}, f"unrelated {a} and {b}")
     if STR in (a, b):
         return STR
@@ -102,11 +121,11 @@ def coerce(e, target):
     actual = e["type"]
     if actual == target:
         return e
-    if "of" in target:
+    if optional(target):
         location = {"at": e["at"]} if "at" in e else {}
         if actual == NONE:
             return dict(op="none", type=target, **location)
-        if "of" not in actual:
+        if not optional(actual):
             coerce(e, target["of"])
             return dict(op="some", type=target, arg=e, **location)
     require(join(actual, target) == target, f"expected {target}, got {actual}")
@@ -126,8 +145,9 @@ def operation(op, args, helpers):
         require(len(ts) == 2, "binary equality")
         t = join(*ts)
         require(t != NONE, "untyped absence comparison")
+        require(t["kind"] != "queue", "queues cannot be compared")
         for a, b in (ts, ts[::-1]):
-            a = a.get("of", a)
+            a = a["of"] if optional(a) else a
             if a["kind"] == "enum" and b["kind"] == "strlit":
                 require(b["value"] in a["values"], "literal outside enum")
         args[:] = [coerce(e, t) for e in args]
@@ -140,12 +160,20 @@ def operation(op, args, helpers):
             args[i] = coerce(args[i], t)
         return t
     if op in ("default", "some?"):
-        require(len(ts) == (2 if op == "default" else 1) and "of" in ts[0],
+        require(len(ts) == (2 if op == "default" else 1) and optional(ts[0]),
                 f"{op} requires an option")
         if op == "some?":
             return BOOL
         args[1] = coerce(args[1], ts[0]["of"])
         return ts[0]["of"]
+    if op in ("push", "remove", "length"):
+        require(ts and ts[0]["kind"] == "queue", f"{op} requires a queue")
+        of = ts[0]["of"]
+        want = {"push": [f["type"] for f in of.get("fields", [])] or [of],
+                "remove": [INT], "length": []}[op]
+        require(len(ts) == len(want) + 1, f"wrong arity for {op}")
+        args[1:] = [coerce(a, t) for a, t in zip(args[1:], want)]
+        return INT if op == "length" else ts[0]
     require(op in helpers, f"unknown operation or helper {op}")
     h = helpers[op]
     require(len(args) == len(h["params"]), f"wrong arity for {op}")
@@ -157,8 +185,9 @@ def expression(e, env, helpers):
     require(type(e) is dict, "expected expression")
     op = name(e.get("op"))
     payload = {"lit": "value", "some": "arg", "none": "", "var": "name",
-               "state": "field", "input": "field", "call": "name args"}
-    record(e, "op " + payload.get(op, "args"), "at type")
+               "state": "field", "input": "field", "call": "name args",
+               "find": "args params item body"}
+    record(e, "op " + payload.get(op, "args"), "at type" + (" field" if op == "item" else ""))
     result = e.copy()
     if op == "lit":
         v = e["value"]
@@ -170,11 +199,40 @@ def expression(e, env, helpers):
         t = env[op][k]
     elif op in ("none", "some"):
         t = typ(e.get("type", NONE), True)
-        require("of" in t or (op == "none" and t == NONE), "bad option constructor")
+        require(optional(t) or (op == "none" and t == NONE), "bad option constructor")
         if op == "some":
             arg = expression(e["arg"], env, helpers)
             require(arg["type"]["kind"] not in ("none", "option"), "bad option payload")
             result["arg"] = coerce(arg, t["of"])
+    elif op == "queue":
+        require(e["args"] == [], "queue takes no operands")
+        t = typ(e.get("type"), queue=True)
+        require(t["kind"] == "queue", "untyped empty queue")
+    elif op == "item":
+        q, i = result["args"] = [expression(x, env, helpers) for x in seq(e["args"])]
+        require(q["type"]["kind"] == "queue" and i["type"] == INT, "item requires a queue and an index")
+        t = q["type"]["of"]
+        if t["kind"] == "record":
+            types = {f["name"]: f["type"] for f in t["fields"]}
+            require(e.get("field") in types, "unknown item field")
+            t = types[e["field"]]
+        else:
+            require("field" not in e, "scalar items have no fields")
+        t = option(t)
+    elif op == "find":
+        # The body sees its item and its captured values, and nothing else.
+        q, *given = result["args"] = [expression(x, env, helpers) for x in seq(e["args"])]
+        require(q["type"]["kind"] == "queue", "find requires a queue")
+        of, own = q["type"]["of"], name(e["item"])
+        params = fields(e["params"], False, True)
+        require([encode(a["type"]) for a in given] == [encode(p) for p in params.values()],
+                "captured values differ from their parameters")
+        items = ({f"{own}.{f['name']}": f["type"] for f in of["fields"]}
+                 if of["kind"] == "record" else {own: of})
+        require(not params.keys() & items.keys(), "captured name hides the item")
+        result["body"] = expression(e["body"], {"var": {**params, **items}}, helpers)
+        require(result["body"]["type"] == BOOL, "find requires a boolean condition")
+        t = INT
     else:
         require(op == "call" or op in OPERATORS, f"unknown expression {op}")
         args = [expression(x, env, helpers) for x in seq(e["args"])]
@@ -186,35 +244,61 @@ def expression(e, env, helpers):
     return result
 
 
-def normalize(m):
-    record(m, "name state inputs params helpers init actions invariants")
-    name(m["name"])
-    state = fields(m["state"])
-    params = fields(m["params"], False)
-    variants, shared, helpers = {}, {}, {}
-    for tag, variant in index(m["inputs"], "kind", True).items():
+def has_queue(fs):
+    return any(f["type"]["kind"] == "queue" for f in fs)
+
+
+def queues(m):
+    """Whether any field, output or helper holds a queue, which needs version 3."""
+    return (has_queue(m["state"]) or any(has_queue(o["fields"]) for o in m.get("outputs", []))
+            or any(has_queue(h["params"]) or h["type"]["kind"] == "queue" for h in m["helpers"]))
+
+
+def variants(xs, what, queue):
+    """Fields by tag. One record holds all of them, so a name has one type."""
+    out, shared = {}, {}
+    for tag, variant in index(xs, "kind", True).items():
         record(variant, "kind fields")
-        variants[tag] = fields(variant["fields"])
-        for k, t in variants[tag].items():
-            require(shared.setdefault(k, t) == t, f"inconsistent input field {k}")
+        out[tag] = fields(variant["fields"], queue=queue)
+        for k, t in out[tag].items():
+            require(shared.setdefault(k, t) == t, f"inconsistent {what} field {k}")
+    return out
+
+
+def normalize(m):
+    record(m, "name state inputs params helpers init actions invariants", "outputs")
+    name(m["name"])
+    state = fields(m["state"], queue=True)
+    params = fields(m["params"], False)
+    inputs, helpers = variants(m["inputs"], "input", False), {}
+    outputs = variants(m["outputs"], "output", True) if "outputs" in m else None
+    require(outputs != {}, "empty outputs")
     index(seq(m["helpers"]) + seq(m["actions"]) + seq(m["invariants"]))
     for h in m["helpers"]:
         record(h, "name params body", "at type")
         require(h["name"] not in OPERATORS, "reserved helper")
-        body = expression(h["body"], {"var": fields(h["params"], False)}, helpers)
+        body = expression(h["body"], {"var": fields(h["params"], False, True)}, helpers)
         helpers[h["name"]] = dict(h, body=body, type=body["type"])
 
-    def assignments(xs, env, initial=False):
+    def assignments(xs, env, target, initial=False):
         updates = index(xs, "field", True)
         if initial:
-            for k, t in state.items():
-                require(k in updates or "of" in t, f"missing initial field {k}")
+            for k, t in target.items():
+                require(k in updates or optional(t), f"missing initial field {k}")
         out = []
         for k, x in updates.items():
             record(x, "field value")
-            require(k in state, f"undeclared field {k}")
-            out.append(dict(field=k, value=coerce(expression(x["value"], env, helpers), state[k])))
+            require(k in target, f"undeclared field {k}")
+            out.append(dict(field=k, value=coerce(expression(x["value"], env, helpers), target[k])))
         return out
+
+    def emission(x, env):
+        record(x, "kind fields", "when")
+        require(name(x["kind"]) in outputs, f"undeclared output {x['kind']}")
+        target = outputs[x["kind"]]
+        out = dict(x, fields=assignments(x["fields"], env, target))
+        require(len(out["fields"]) == len(target), "an emission must set every field")
+        return dict(out, when=predicate(x["when"], env)) if "when" in x else out
 
     def predicate(e, env):
         result = expression(e, env, helpers)
@@ -225,14 +309,14 @@ def normalize(m):
     record(init, "requires fields", "at")
     env = {"var": params}
     init = dict(init, requires=[predicate(e, env) for e in seq(init["requires"])],
-                fields=assignments(init["fields"], env, True))
+                fields=assignments(init["fields"], env, state, True))
     actions, invariants = [], []
     for a in m["actions"]:
-        record(a, "name input guard update", "at")
-        require(name(a["input"]) in variants, f"undeclared input {a['input']}")
-        env = {"state": state, "input": variants[a["input"]]}
-        actions.append(dict(a, guard=predicate(a["guard"], env),
-                            update=assignments(a["update"], env)))
+        record(a, "name input guard update" + (" emit" if outputs else ""), "at")
+        require(name(a["input"]) in inputs, f"undeclared input {a['input']}")
+        env = {"state": state, "input": inputs[a["input"]]}
+        out = dict(a, guard=predicate(a["guard"], env), update=assignments(a["update"], env, state))
+        actions.append(dict(out, emit=[emission(x, env) for x in seq(a["emit"])]) if outputs else out)
     require(actions, "no actions")
     for inv in m["invariants"]:
         record(inv, "name expr", "at")
@@ -240,11 +324,31 @@ def normalize(m):
     return dict(m, init=init, actions=actions, helpers=list(helpers.values()), invariants=invariants)
 
 
+def items(t, xs, convert):
+    """The items of a queue, each record converted to or from its slots."""
+    return [convert(t["of"]["fields"], x) for x in xs] if t["of"]["kind"] == "record" else xs
+
+
+def pack(fs, row):
+    """Values in declaration order: an option as a sequence of at most one."""
+    out = []
+    for f in fs:
+        k, t = f["name"], f["type"]
+        if optional(t):
+            out.append([row[k]] if k in row else [])
+        else:
+            out.append({"queue": items(t, row[k], pack)} if t["kind"] == "queue" else row[k])
+    return out
+
+
 def unpack(fs, slots):
     require(len(seq(slots)) == len(fs), "wrong slot count")
     out = {}
     for f, slot in zip(fs, slots):
-        if "of" in f["type"]:
+        if f["type"]["kind"] == "queue":
+            record(slot, "queue")
+            slot = items(f["type"], seq(slot["queue"]), unpack)
+        if optional(f["type"]):
             require(len(seq(slot)) <= 1, "invalid option slot")
             if not slot:
                 continue
@@ -254,30 +358,62 @@ def unpack(fs, slots):
     return out
 
 
+def queue_slot(slots):
+    return any(type(x) is dict for x in slots)
+
+
+def check_slots(xs, nested=False):
+    for x in seq(xs):
+        if type(x) is dict:
+            require(not nested, "nested queue slot")
+            record(x, "queue")
+            for item in seq(x["queue"]):
+                check_slots(item if type(item) is list else [item], True)
+        elif type(x) is list:
+            require(len(x) <= 1 and all(type(v) in (bool, int, str) for v in x), "bad option slot")
+        else:
+            require(type(x) in (bool, int, str), "bad scalar slot")
+
+
+def version(kind, data):
+    """The one version a document may use."""
+    if kind == "ir":
+        return 3 if queues(data) else 2 if "outputs" in data else 1
+    rows = [e.get(k, []) for e in data["events"] for k in ("pre", "post")]
+    rows += [o["args"] for e in data["events"] for o in e.get("outputs", [])]
+    return 3 if any(map(queue_slot, rows)) else 2 if any("outputs" in e for e in data["events"]) else 1
+
+
 def check_trace(data, m):
     record(data, "machine events")
     name(data["machine"])
     if m:
         require(data["machine"] == m["name"], "trace machine mismatch")
-        variants = index(m["inputs"], "kind")
+        inputs = index(m["inputs"], "kind")
         actions = index(m["actions"])
     for e in seq(data["events"]):
         init = "init" in e
         failure = e.get("failure")
         record(e, "init" if init else "pre input args",
-               "failure post" if init else "enabled action failure post")
+               "failure post" if init else "enabled action failure post outputs")
         require(("post" in e) != ("failure" in e), "expected one outcome")
         if failure is not None:
             require(failure in (("requirement", "malformed", "evaluation") if init else
                                 ("disabled", "malformed", "evaluation")), "invalid failure")
         for key in ("init", "args", "pre", "post"):
             if key in e:
-                for v in seq(e[key]):
-                    if type(v) is list:
-                        require(len(v) <= 1 and all(type(x) in (bool, int, str) for x in v),
-                                "bad option slot")
-                    else:
-                        require(type(v) in (bool, int, str), "bad scalar slot")
+                check_slots(e[key])
+        require("outputs" not in e or "failure" not in e, "outputs on failure")
+        for o in seq(e.get("outputs", [])):
+            record(o, "kind args")
+            name(o["kind"])
+            check_slots(o["args"])
+        if m and not init and "post" in e:
+            require(("outputs" in e) == ("outputs" in m), "outputs differ from the machine's")
+            declared = index(m.get("outputs", []), "kind")
+            for o in e.get("outputs", []):
+                require(o["kind"] in declared, f"undeclared output {o['kind']}")
+                unpack(declared[o["kind"]]["fields"], o["args"])
         if not init:
             name(e["input"])
             enabled = seq(e.get("enabled", []))
@@ -299,8 +435,8 @@ def check_trace(data, m):
             if init:
                 unpack(m["params"], e["init"])
             else:
-                require(e["input"] in variants, "bad input")
+                require(e["input"] in inputs, "bad input")
                 unpack(m["state"], e["pre"])
-                unpack(variants[e["input"]]["fields"], e["args"])
+                unpack(inputs[e["input"]]["fields"], e["args"])
             if "post" in e:
                 unpack(m["state"], e["post"])

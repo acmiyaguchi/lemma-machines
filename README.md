@@ -2,7 +2,8 @@
 
 Lemma Machines is an experimental library for writing executable policies as sequential state machines and checking their behavior from the same declarations.
 Write a machine in [Fennel](hosts/fennel/README.md), [Hy](hosts/python/README.md) or [TypeScript](hosts/typescript/README.md).
-The Hy and TypeScript hosts are experimental and lack the newest forms, and the [changelog](CHANGELOG.md) says what stays compatible.
+All three accept the same language.
+The Hy and TypeScript hosts are still experimental, and the [changelog](CHANGELOG.md) says what stays compatible.
 Run the resulting policy in Lua, Python or JavaScript without a solver.
 
 A policy can pass every state invariant and still make the wrong decision.
@@ -96,10 +97,10 @@ Run `nix develop -c make examples` for the five offline searches.
 
 | Problem | Local result | Independent reference comparison |
 | --- | --- | --- |
-| [N-Queens](examples/queens.fnl) | 92 distinct eight-queen solutions | Exact solutions at N=4 |
-| [Two-phase commit](examples/commit.fnl) | 56 states and a stalled coordinator witness | All 12 participant pairs |
-| [Klotski](examples/klotski.fnl) | Shortest path of 116 one-cell moves | Legal successor sets at four positions |
-| [Single-decree Paxos](examples/paxos.fnl) | Agreement in 3,921 states | All 169 vote and choice projections |
+| [N-Queens](examples/problems/queens.fnl) | 92 distinct eight-queen solutions | Exact solutions at N=4 |
+| [Two-phase commit](examples/problems/commit.fnl) | 56 states and a stalled coordinator witness | All 12 participant pairs |
+| [Klotski](examples/problems/klotski.fnl) | Shortest path of 116 one-cell moves | Legal successor sets at four positions |
+| [Single-decree Paxos](examples/problems/paxos.fnl) | Agreement in 3,921 states | All 169 vote and choice projections |
 | [Chord](examples/chord/README.md) | A split in the original protocol and one ordered ring in every reachable corrected state at two bounds | Three original Alloy traces and 27 scheduled corrected transitions |
 
 Use `nix develop -c make examples-tlc` for the first four reference comparisons and `nix develop .#alloy -c make chord-alloy` for Chord.

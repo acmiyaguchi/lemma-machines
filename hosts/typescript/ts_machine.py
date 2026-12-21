@@ -1,11 +1,11 @@
-"""Capture trusted TypeScript, validate v1 and build a standalone typed Node module."""
+"""Capture trusted TypeScript, rewrite it to portable data and build a standalone typed Node module."""
 import argparse
 import json
 from pathlib import Path
 import subprocess
 import sys
 
-from lemma import codec, schema
+from lemma import codec, elaborate, forms, schema
 
 HERE = Path(__file__).resolve().parent
 TS = HERE
@@ -14,13 +14,19 @@ COUNTER = ROOT / "examples/counter/machine.ts"
 
 
 
-def capture(source):
+def surface(source):
+    """The declaration's surface forms as data, checked by the TypeScript compiler."""
     result = subprocess.run(["node", TS / "capture.cjs", source], text=True, capture_output=True)
     if result.returncode:
         codec.require(not result.stdout, "partial TypeScript export")
         raise ValueError(result.stderr.strip())
-    tree = schema.normalize(json.loads(result.stdout))
-    return codec.write("ir", tree)
+    return json.loads(result.stdout)
+
+
+def capture(source):
+    data = surface(source)
+    tree = elaborate.machine(data["name"], [forms.load(s) for s in data["statements"]], data["at"])
+    return codec.write("ir", schema.normalize(tree))
 
 
 def emit(machine):
@@ -43,6 +49,10 @@ def declaration(machine):
             return typename(t["of"]) + " | undefined"
         if t["kind"] == "enum":
             return union(t["values"])
+        if t["kind"] == "queue":
+            return f"readonly ({typename(t['of'])})[]"
+        if t["kind"] == "record":
+            return record(t["fields"])
         return {"int": "bigint", "str": "string", "bool": "boolean"}[t["kind"]]
 
     def field(f):
@@ -58,14 +68,18 @@ def declaration(machine):
     params = ", ".join(f"arg{i}{'?' if i > last else ''}: {typename(p['type'])}"
                        for i, p in enumerate(machine["params"]))
     variants = "\n  | ".join(record(v["fields"], v["kind"]) for v in machine["inputs"])
+    outputs = "".join("\n  | " + record(v["fields"], v["kind"]) for v in machine.get("outputs", []))
+    declared = f"export type Output ={outputs};\n" if outputs else ""
+    more = ", outputs: Output[]" if outputs else ""
+    result = "[state: State" + more + "]" if outputs else "State"
     return f"""export type State = {record(machine["state"])};
 export type Input =
   | {variants};
 export type Action = {union(a["name"] for a in machine["actions"])};
-export function initial({params}): State;
+{declared}export function initial({params}): State;
 export function enabled(state: State, input: Input): Action[];
-export function stepWithAction(state: State, input: Input): [State, Action];
-export function step(state: State, input: Input): State;
+export function stepWithAction(state: State, input: Input): [state: State, action: Action{more}];
+export function step(state: State, input: Input): {result};
 """
 
 
@@ -78,7 +92,7 @@ def build(machine, path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name, help_text in [("export", "write canonical v1 IR"), ("emit", "write a CommonJS module"),
+    for name, help_text in [("export", "write canonical IR"), ("emit", "write a CommonJS module"),
                             ("build", "write a CommonJS module and matching declarations")]:
         command = commands.add_parser(name, help=help_text)
         command.add_argument("source", type=Path, nargs="?", default=COUNTER,

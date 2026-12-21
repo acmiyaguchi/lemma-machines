@@ -2,7 +2,7 @@
 
 The [turn policy](../../examples/turn/machine.ts) is a typed declaration with six phases, three input variants, twelve ordered actions and seven invariants.
 The [compiler API reader](capture.cjs) checks the declaration against [contextual types](machine.d.ts) and inspects its syntax without executing the source.
-The [builder](ts_machine.py) uses the [portable checker](../python/lemma/schema.py) to normalize and validate [v1 data](../../ir/README.md).
+The [builder](ts_machine.py) uses the [portable checker](../python/lemma/schema.py) to normalize and validate [portable data](../../ir/README.md).
 Both the [JavaScript runtime](runtime.cjs) and the [finite models](../../verification/correspondence/check.fnl) consume this export.
 
 ## Run the application
@@ -15,7 +15,7 @@ nix develop .#typescript -c make typescript-consumer
 
 The [build script](consumer.sh) type-checks the [application](consumer.cts) against the generated `turn.d.cts`.
 It also requires TypeScript to reject a reply missing `"steered?"`.
-It copies only `consumer.cjs` and `turn.cjs` into a fresh directory and launches Node with an empty environment.
+It copies only the two applications and their policies into a fresh directory and launches Node with an empty environment.
 The example checks the states and action names after a refused tool call, settlement, steering and a terminal poll.
 It tests a disabled terminal input and a malformed value received at runtime separately.
 The optional shell supplies Node 22 and TypeScript 5.9.
@@ -46,6 +46,7 @@ const [refused, selected] = stepWithAction(start, reply);
 The only enabled action is `"reply-refuse"`.
 The returned state has phase `"refuse"`, one refusal and one request left.
 `step` returns the fresh state alone.
+When a policy declares outputs, `step` returns `[state, outputs]` and `stepWithAction` returns `[state, action, outputs]`, as the [second application](approval-consumer.cts) shows.
 Use the returned state for the next call and serialize calls for each turn.
 The application owns input validation at external boundaries, I/O, retries and side effects.
 The model assumes no edits between calls.
@@ -88,6 +89,32 @@ PYTHONPATH=.:../typescript:../../conformance uv run --locked python ../typescrip
 | Ordered `actions` with names, input tags, guards and updates | First-match dispatch and simultaneous assignments |
 | Named invariant arrows | State predicates for verification |
 
+The forms below match the [language reference](../../docs/machine-language.md), and the [approval policy](../../examples/approval/policy.ts) uses most of them.
+
+| TypeScript | Fennel |
+| --- | --- |
+| `const n = 4n;` before the machine | `(const n 4)` |
+| `type Line = { seq: bigint; note?: bigint }` | `(record line {...})` |
+| `FixedArray<typeof n, bigint>` | `(array n int)` |
+| `Record<"read" \| "write", boolean>` | `(set-of :read :write)` |
+| `Queue<Line>` and `[]` | `(queue line)` and `[]` |
+| `const x = ...; return ...;` in a function body | `(let [x ...] ...)` |
+| `at`, `put`, `push`, `remove`, `length`, `count`, `min`, `max` | the same names |
+| `find(queue, x => ...)`, `first([1n, n], i => ..., fallback)` | `find`, `first` |
+| `each([1n, n], i => ...)`, `every(...)`, `some(...)` | `for` as an array, in `and` and in `or` |
+| `fill(value)` | one value given to a whole array |
+| `repeat([1n, n], i => ...)` around rules or outputs | `for` around statements or `emit` |
+| `type Output` and the third argument of `Machine` | `(output ...)` |
+| `emit: [{ type: "run", call }]` | `(emit :run {: call})` |
+| `condition ? { type: ... } : undefined` in `emit` | `when` |
+| `{ input, decide: (state, input) => ... }` | `(on :kind true ...)` |
+| `a ? rule : b ? rule : undefined` in `decide` | `choose` |
+| a list of rules in `decide` | separate actions with their own guards |
+
+Names may be templates such as `` `place-${c}` ``.
+Store a call's result in a `const` before reading one of its fields.
+A `const` used twice is evaluated twice in JavaScript, while compiled Fennel evaluates it once.
+
 Use exact string keys such as `"disabled?"` for fields and read them with `state["disabled?"]`.
 Literal action, invariant and variant names also keep their spelling.
 Only helper and parameter identifiers use dollar escapes.
@@ -105,7 +132,7 @@ Callback parameters are `state` and `input` in that order, with unused trailing 
 Invariants see state alone.
 A guard or update may read only fields of its own input variant.
 
-Supported expressions include literals, parameter references, direct field reads, earlier helper calls, strict equality and inequality, ordered comparisons, addition and subtraction, boolean negation, `&&`, `||` and conditional `p ? x : y`.
+Supported expressions include literals, parameter references, direct field reads, earlier helper calls, strict equality and inequality, ordered comparisons, addition, subtraction, multiplication by a constant, boolean negation, `&&`, `||` and conditional `p ? x : y`.
 The reader checks both branches and the runtime evaluates only the selected one.
 A comparison with `undefined` on the right tests presence or absence.
 For example, `state.flag !== undefined` is true for present false.
@@ -121,7 +148,7 @@ Trailing optional parameters can be omitted.
 An omitted optional field or `undefined` means absence.
 An explicit assignment to `undefined` clears an option, while an omitted update preserves its old value.
 Pass well-formed Unicode strings and signed `bigint` values from −2⁶³ through 2⁶³−1.
-The source reader accepts nonnegative `bigint` literals through 2⁶³−1.
+The source reader accepts `bigint` literals with an optional minus sign through 2⁶³−1.
 The runtime rejects `Number` arguments and checks each intermediate sum and difference.
 Transport uses original JSON integer tokens to avoid rounding.
 Exceptions have a `kind` of `malformed`, `requirement`, `disabled` or `evaluation`.
@@ -139,7 +166,7 @@ From the repository root, choose a target with `nix develop .#typescript -c make
 | `typescript-consumer` | Isolated Node application and negative type check |
 | `typescript-models` | Counter reachability, induction and an overlapping-guard mutant in TLC |
 | `turn-correspondence` | Turn relation in Quint and TLC, model controls and the steering mutant |
-| `typescript` | All four cases, the consumer and both model targets |
+| `typescript` | All cases, the consumer and both model targets |
 
 The [shared cases](../../conformance/README.md#shared-cases) compare the three host exports after stripping only source locations.
 Hy and TypeScript share normalization, so the suite also checks independent trees and observations.

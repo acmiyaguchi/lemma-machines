@@ -1,4 +1,4 @@
-"""Launch JavaScript replay for v1 events."""
+"""Launch JavaScript replay of trace events."""
 import json
 import subprocess
 
@@ -9,6 +9,8 @@ from comparison import query
 
 def replay(module, machine, trace):
     data = {k: machine[k] for k in ("params", "state", "inputs")}
+    if "outputs" in machine:
+        data["outputs"] = machine["outputs"]
     data["queries"] = [query(e) for e in trace["events"]]
     result = subprocess.run(["node", TS / "replay.cjs", module.resolve()],
                             input=json.dumps(data), text=True, capture_output=True)

@@ -10,15 +10,15 @@ The [theory note](machine-theory.md) states the semantics more formally, and the
 [Elaboration to portable IR](elaboration.md) maps host declarations to a typed tree and gives an executable example.
 The [typing and evaluation rules](semantics.md) cover each expression, including type joins, coercions and evaluation failures.
 
-The [Hy frontend and runtime](../hosts/python/README.md) share the [v1 machine and trace format](../ir/README.md) with Fennel.
+The [Hy frontend and runtime](../hosts/python/README.md) share the [machine and trace format](../ir/README.md) with Fennel.
+They accept every form on this page.
 Hy spells boolean literals `True` and `False` and absence `None`.
 The portable Lua adapter and Hy backend reject malformed records and distinguish booleans from integers.
 They check signed 64-bit arithmetic at every intermediate operation and report overflow as an evaluation failure.
 The Fennel tutorial below uses the original macro with native Lua arithmetic and caller-supplied typed records.
 
-The optional [TypeScript frontend](../hosts/typescript/README.md#what-is-captured) captures clear, probe, counter and turn with the compiler API.
-The [reader](../hosts/typescript/capture.cjs) accepts named record types, input variants with literal tags, single-return helpers and one typed machine constant.
-It recognizes lazy conditionals and an eager `defaultValue` operation.
+The optional [TypeScript frontend](../hosts/typescript/README.md#what-is-captured) accepts the same forms in [TypeScript syntax](../hosts/typescript/README.md#what-is-captured).
+The [reader](../hosts/typescript/capture.cjs) uses the compiler API and never runs the declaration.
 The [checked JavaScript module](../hosts/typescript/runtime.cjs) uses signed 64-bit `bigint` values, well-formed Unicode strings and `undefined` for absence.
 The [builder](../hosts/typescript/ts_machine.py) also emits TypeScript declarations for the standalone Node API.
 

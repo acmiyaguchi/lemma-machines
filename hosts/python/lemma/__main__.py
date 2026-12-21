@@ -6,7 +6,7 @@ import sys
 from .backend import Machine
 from .codec import read, write
 from .frontend import parse
-from .runtime import boards, compare, replay
+from .runtime import boards, compare, queens, replay
 
 
 def main():
@@ -23,8 +23,7 @@ def main():
                 sub.add_argument("trace", type=Path)
     args = parser.parse_args()
     if args.cmd == "queens":
-        from .queens import build
-        m = build(args.n)
+        m = queens(args.n)
         if args.export:
             sys.stdout.write(write("ir", m))
         else:
