@@ -1,8 +1,8 @@
 # Chord ring maintenance
 
 A member can retain a live successor and still lose contact with the rest of the network.
-[The original protocol](protocol.fnl) reproduces the two-ring failure in [Pamela Zave's Figure 8](https://pamelazave.com/chord-ccr.pdf).
-For the corrected protocol, [an independent graph walk](topology.fnl) finds one ordered ring reachable from every member in all 2,577 four-peer states and all 17,851 five-peer states reached from the starts below.
+[The original protocol](machine.fnl) reproduces the two-ring failure in [Pamela Zave's Figure 8](https://pamelazave.com/chord-ccr.pdf).
+For the corrected protocol, [an independent graph walk](contract.fnl) finds one ordered ring reachable from every member in all 2,577 four-peer states and all 17,851 five-peer states reached from the starts below.
 
 ## Run it
 
@@ -12,19 +12,19 @@ From the repository root, run the offline checks, capture the scheduled executio
 work=$(mktemp -d)
 CHORD_TRACE="$work/network.trace" nix develop -c make examples EXAMPLE=chord
 CHORD_REPLAY="$work/network.trace" nix develop -c make examples EXAMPLE=chord
-nix develop -c make test TESTS=tests/chord_test.fnl
+nix develop -c make test TESTS=examples/chord/chord_test.fnl
 ```
 
 The first command after `mktemp` also runs the published sequence and the four graph searches.
 Set `SHOW_SOURCE=1` to see the Fennel declarations and their domain tables.
-Set `SHOW_TRACE=1` to print every replayed [v1 trace](../../docs/portable-ir.md).
-The [driver](../chord.fnl) is part of `make check`.
+Set `SHOW_TRACE=1` to print every replayed [v1 trace](../../ir/README.md).
+The [driver](main.fnl) is part of `make check`.
 The separate [Alloy comparison](#alloy-comparison) needs the optional Nix shell.
 
 ## What a step means
 
-[The builder](protocol.fnl) unrolls a fixed number of peers into ordinary `defmachine` integer fields and nullary input tags.
-It gives each field an inclusive bound in the same declaration and uses [the shared domain builder](../../src/lemma-machines/domain.fnl).
+[The builder](machine.fnl) unrolls a fixed number of peers into ordinary `defmachine` integer fields and nullary input tags.
+The [domain](domain.fnl) supplies the initial rings and inclusive field bounds, using [the shared domain builder](../../verification/domains/domain.fnl).
 No machine-language extension is needed.
 The network is one sequential state machine.
 It models ring maintenance only, omitting fingers, routed lookup, keys and storage.
@@ -76,7 +76,7 @@ A new notification may replace pending work at its receiver, as in the corrected
 
 ## The split
 
-The [published sequence](history.fnl) follows `CounterAtMostOneRing` in [chordfull.als](https://pamelazave.com/chordfull.als).
+The [published sequence](traces/history.fnl) follows `CounterAtMostOneRing` in [chordfull.als](https://pamelazave.com/chordfull.als).
 Rotate the figure's IDs 25, 31, 60, 19 to 1, 2, 3, 4, preserving circular order.
 Start with the singleton.
 
@@ -99,12 +99,12 @@ update-1 update-3
 The old members kept themselves as backups when adopting the newcomers.
 Each failure therefore passed the original live-alternative test.
 The split is visible on the second failure, before the explicit promotions.
-[Replay](history.fnl) requires two cycles in both the compiled and independently interpreted results and compares every intermediate state.
+[Replay](traces/history.fnl) requires two cycles in both the compiled and independently interpreted results and compares every intermediate state.
 This failing original is a permanent negative control.
 
 ### Shortest witnesses
 
-The [FIFO search](../lib.fnl) assigns unit cost to every accepted input, including delivery.
+The [FIFO search](../../verification/exploration/search.fnl) assigns unit cost to every accepted input, including delivery.
 It keys on every state field, including pending work, and keeps the first path to each distinct state.
 It records the first state with more than one cycle and continues to the first such state with an empty channel.
 The last examined state is never expanded.
@@ -147,12 +147,12 @@ An extended list with the owner again at the end would traverse the whole circle
 The principal condition rules out such a repeated owner, and the failure precondition rules out shrinking to the original two survivors.
 The original negative control and the corrected searches therefore have different initial assumptions.
 
-[The observer](topology.fnl) uses only snapshots.
+[The observer](contract.fnl) uses only snapshots.
 It finds the first live successor for each member, follows those links to identify cycle vertices, counts disjoint cycles and compares ring successors with sorted ID order including wraparound.
 It follows each off-ring peer far enough to reach a cycle or encounter a missing link.
 Separately it enumerates open gaps between all adjacent extended-list entries using modular distance and excludes skipped live IDs from the principal count.
 It also checks that each extended list traverses less than one full revolution, ruling out duplicates and out-of-order entries.
-[Handwritten controls](../../tests/chord_test.fnl) include disjoint cycles, a reversed ring, a detached peer and a damaged backup list with a healthy ring.
+[Handwritten controls](chord_test.fnl) include disjoint cycles, a reversed ring, a detached peer and a damaged backup list with a healthy ring.
 
 | N | r | Reachable states | Accepted edges | Input queries | Longest shortest repair | CPU |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -189,7 +189,7 @@ Tick numbers belong to the test schedule and can be regenerated from it.
 | 13 | `notify-1` | The delayed message arrives |
 | 14–45 | Two rounds over 1, 3, 4, 5 | Ideal at tick 38, remaining operations drained by tick 45 |
 
-For replay, the [shared code](../lib.fnl) reads the file without running the scheduler, reconstructs choices and calls the [differential checker](../../spec/machines/explorer.fnl).
+For replay, the [shared code](../../verification/replay/trace.fnl) reads the file without running the scheduler, reconstructs choices and calls the [differential checker](../../verification/exploration/explorer.fnl).
 Every pre-state, enabled set, selected action and post-state must survive byte-identical re-encoding.
 A test changes just the selected action and requires replay to fail.
 

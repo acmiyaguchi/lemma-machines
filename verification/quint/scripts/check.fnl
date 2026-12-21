@@ -52,7 +52,7 @@
 ;;      and SPEC_SAMPLES=20000.
 
 (local fennel (require :fennel))
-(set fennel.path (.. fennel.path ";./scripts/?.fnl"))
+(set fennel.path (.. fennel.path ""))
 
 (local proc (require :verification.lib.proc))
 (local {: env : q} proc)

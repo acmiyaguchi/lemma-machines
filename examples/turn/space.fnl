@@ -1,6 +1,6 @@
 ;; The bounded input space of the turn-policy machine, shared by the
 ;; handwritten comparison (conform_test.fnl) and the interpreter/compiled
-;; differential replay (spec/machines/differential.fnl).
+;; differential replay (verification/replay/differential.fnl).
 
 (local M {})
 

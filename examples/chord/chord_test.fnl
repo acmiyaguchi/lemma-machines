@@ -1,9 +1,9 @@
 ;; Handwritten graph and transition checks for the bounded Chord example.
-(local history (require :examples.chord.history))
+(local history (require :examples.chord.traces.history))
 (local lib (require :examples.lib))
 (local network (require :examples.chord.network))
-(local protocol (require :examples.chord.protocol))
-(local topology (require :examples.chord.topology))
+(local protocol (require :examples.chord.machine))
+(local topology (require :examples.chord.contract))
 (local wire (require :lemma-machines.wire))
 
 (describe "Chord topology"

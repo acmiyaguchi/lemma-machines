@@ -144,6 +144,6 @@ The conflicting trace takes 12 steps.
 
 ### [Chord ring maintenance](chord/README.md)
 
-The [compiled peer operations](chord/protocol.fnl) reproduce a published split into two rings and explore two sizes of the corrected protocol.
-An [independent graph check](chord/topology.fnl) follows the first live successor, including stale lists after a failure.
+The [compiled peer operations](chord/machine.fnl) reproduce a published split into two rings and explore two sizes of the corrected protocol.
+An [independent graph check](chord/contract.fnl) follows the first live successor, including stale lists after a failure.
 The [scheduler](chord/network.fnl) produces a replayable trace with a join, delayed deliveries, a failure and two maintenance rounds.

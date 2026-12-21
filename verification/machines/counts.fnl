@@ -1,7 +1,7 @@
 ;; Evaluate the generated Quint transition relation to a fixed point. A single
 ;; run checks a state-independent claim about sets, not a sampled state count.
 (local fennel (require :fennel))
-(set fennel.path (.. "./hosts/fennel/src/?.fnl;./?.fnl;./scripts/?.fnl;" fennel.path))
+(set fennel.path (.. "./hosts/fennel/src/?.fnl;./?.fnl;" fennel.path))
 (local proc (require :verification.lib.proc))
 (local discovery (require :verification.machines.discovery))
 (local quint (require :verification.quint.quint))

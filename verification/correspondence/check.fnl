@@ -1,7 +1,7 @@
 ;; Compare the exhaustive native relation with two temporary model exports.
 ;; With no IR argument use the tutorial. Turn takes a checked TypeScript export.
 (local fennel (require :fennel))
-(set fennel.path (.. "./hosts/fennel/src/?.fnl;./?.fnl;./scripts/?.fnl;" fennel.path))
+(set fennel.path (.. "./hosts/fennel/src/?.fnl;./?.fnl;" fennel.path))
 (set fennel.macro-path (.. "./hosts/fennel/src/?.fnl;" fennel.macro-path))
 (local explorer (require :verification.exploration.explorer))
 (local interp (require :verification.reference.interpreter))

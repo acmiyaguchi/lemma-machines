@@ -1,6 +1,6 @@
 ;; Explore one machine and optionally replay one numbered TSV mutation.
 (local fennel (require :fennel))
-(set fennel.path (.. "./hosts/fennel/src/?.fnl;./?.fnl;./scripts/?.fnl;" fennel.path))
+(set fennel.path (.. "./hosts/fennel/src/?.fnl;./?.fnl;" fennel.path))
 (set fennel.macro-path (.. "./hosts/fennel/src/?.fnl;" fennel.macro-path))
 (local mutants (require :verification.lib.mutants))
 (local domain (require :verification.domains.domain))

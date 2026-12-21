@@ -2,7 +2,7 @@
 ;; a zero-parameter init or helper gets vals named without parens, and a
 ;; single state field maps its value set without a one-element tuple pattern.
 ;; Expected lines are written by hand from the Quint grammar; make models
-;; typechecks and simulates the full models of spec/machines/{shape-control,
+;; typechecks and simulates the full models of verification/fixtures/{shape-control,
 ;; nullary-init,single-field,nullary-single}.
 (local fennel (require :fennel))
 (local ir (require :lemma-machines.ir))

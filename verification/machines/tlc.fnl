@@ -1,7 +1,7 @@
 ;; Cross-check finite domains with TLC and native BFS. Keep all TLC files
 ;; isolated, including the metadata and traces written on a failing check.
 (local fennel (require :fennel))
-(set fennel.path (.. "./hosts/fennel/src/?.fnl;./?.fnl;./scripts/?.fnl;" fennel.path))
+(set fennel.path (.. "./hosts/fennel/src/?.fnl;./?.fnl;" fennel.path))
 (set fennel.macro-path (.. "./hosts/fennel/src/?.fnl;" fennel.macro-path))
 (local proc (require :verification.lib.proc))
 (local discovery (require :verification.machines.discovery))

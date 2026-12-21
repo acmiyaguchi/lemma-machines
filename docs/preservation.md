@@ -108,17 +108,17 @@ The validator reports the wrong field even though counting at one is legal.
 
 ### Finite model evidence
 
-By default the [correspondence driver](../verification/machines/correspondence.fnl) checks the counter with limits 1 through 3, adds 0 through 4, reset and stops with absent or manual reason.
+By default the [correspondence driver](../verification/correspondence/check.fnl) checks the counter with limits 1 through 3, adds 0 through 4, reset and stops with absent or manual reason.
 The native search must finish and reject overlaps.
 Compare all roots and all eight inputs from every reachable state, including disabled ones.
 Equality at every root and closure under the same labeled successors rule out both missing and extra reachable edges.
 
-* The [Quint comparison](../verification/lib/quint-relation.fnl) runs 172 deterministic assertions over the generated pure definitions.
+* The [Quint comparison](../verification/correspondence/quint-relation.fnl) runs 172 deterministic assertions over the generated pure definitions.
   One checks the parameter and input sets, three check initialization and 168 check acceptance, guard membership and count, selected name and every accepted successor.
   Disabled inputs have zero enabled guards, action label `none` and the original state as the pure successor function's fallback.
   This covers the pure relation and excludes the nondeterministic driver, bookkeeping variable and terminal stutter.
   Sampling or bounded simulation alone would give partial coverage.
-* The [TLC comparison](../verification/lib/tlc-relation.fnl) explores the generated Init and Next with the state-only VIEW removed so parallel inputs remain distinguishable.
+* The [TLC comparison](../verification/correspondence/tlc-relation.fnl) explores the generated Init and Next with the state-only VIEW removed so parallel inputs remain distinguishable.
   The observer records the first true guard name and TLC checks determinism.
   The filled DOT nodes give roots and the destination choice identifies each edge's input by position in the domain.
   Project away the previous choice and label, retain actual self-loops and compare sets in both directions.

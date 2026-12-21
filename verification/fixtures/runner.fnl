@@ -26,7 +26,7 @@
 ;; fixture's init arguments, pre-state and input, then checks they are unchanged.
 ;; M.backends.compiled compiles each module through the defmachine macro, as
 ;; require does; M.backends.interpreter evaluates the elaborated IR directly
-;; (spec/machines/interpreter.fnl, #731). Fixtures do not change.
+;; (verification/reference/interpreter.fnl, #731). Fixtures do not change.
 
 (local fennel (require :fennel))
 

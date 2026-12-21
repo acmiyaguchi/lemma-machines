@@ -1,9 +1,9 @@
 ;; Capture a sequence of actual compiled peer operations. The same node
 ;; representation lets search witnesses use the standard v1 replay path.
 (local lib (require :examples.lib))
-(local topology (require :examples.chord.topology))
-(local interp (require :spec.machines.interpreter))
-(local runner (require :spec.machines.fixtures.runner))
+(local topology (require :examples.chord.contract))
+(local interp (require :verification.reference.interpreter))
+(local runner (require :verification.fixtures.runner))
 (local M {})
 
 ;; Figure 8, following the event order of CounterAtMostOneRing in

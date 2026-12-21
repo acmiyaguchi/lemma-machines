@@ -7,7 +7,7 @@
 (local wire (require :lemma-machines.wire))
 
 (fn export [filename]
-  (assert filename "usage: fennel verification/machines/export.fnl machine.fnl")
+  (assert filename "usage: fennel hosts/fennel/bin/export.fnl machine.fnl")
   (with-open [input (assert (io.open filename :r))]
     (let [checker (ir.new {:sym? f.sym? :list? f.list? :sequence? f.sequence?})]
       (var machine nil)

@@ -15,7 +15,7 @@
 ;; No solver is needed. See docs/machine-language.md#reference-interpreter.
 
 (local fennel (require :fennel))
-(local src "./hosts/fennel/src/?.fnl;./src/?/init.fnl")
+(local src "./hosts/fennel/src/?.fnl;./hosts/fennel/src/?/init.fnl")
 (set fennel.path (.. src ";" fennel.path ";./?.fnl"))
 (set fennel.macro-path (.. src ";" fennel.macro-path))
 

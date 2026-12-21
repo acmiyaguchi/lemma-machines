@@ -1,6 +1,6 @@
 ;; Check machines written with defmachine through the existing spec workflow.
 ;;
-;;   fennel verification/machines/check.fnl [spec/machines/<name> ...]
+;;   fennel verification/machines/check.fnl [examples/<name> ...]
 ;;
 ;; Each dir holds machine.fnl (a defmachine module), domain.fnl (finite check
 ;; domains, see verification.quint.quint) and optionally mutants.tsv. For each:
@@ -19,7 +19,7 @@
 ;;      QUINT (default quint).
 
 (local fennel (require :fennel))
-(set fennel.path (.. fennel.path ";./scripts/?.fnl;./hosts/fennel/src/?.fnl"))
+(set fennel.path (.. fennel.path ";./hosts/fennel/src/?.fnl"))
 
 (local proc (require :verification.lib.proc))
 (local discovery (require :verification.machines.discovery))

@@ -8,7 +8,7 @@
 ;; workflow, including mutants.
 
 (local fennel (require :fennel))
-(set fennel.path (.. fennel.path ";./scripts/?.fnl;./hosts/fennel/src/?.fnl"))
+(set fennel.path (.. fennel.path ";./hosts/fennel/src/?.fnl"))
 
 (local proc (require :verification.lib.proc))
 (local ir (require :lemma-machines.ir))
