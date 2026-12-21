@@ -1,8 +1,12 @@
-# Legacy machine selectors remain accepted for all root commands.
-resolve-machine = $(if $(filter spec/machines/tutorial,$(1)),examples/counter,$(if $(filter spec/machines/turn,$(1)),examples/turn,$(patsubst spec/machines/%,verification/fixtures/%,$(1))))
-resolve-machines = $(foreach machine,$(1),$(call resolve-machine,$(machine)))
+# Normalize only for matching legacy selectors; leave custom paths untouched.
+strip-leading-dot = $(if $(filter ./%,$(1)),$(call strip-leading-dot,$(patsubst ./%,%,$(1))),$(1))
+strip-trailing-slash = $(if $(filter %/,$(1)),$(call strip-trailing-slash,$(patsubst %/,%,$(1))),$(1))
+selector-key = $(call strip-trailing-slash,$(call strip-leading-dot,$(1)))
+legacy-path = $(if $(filter spec/machines/tutorial spec/machines/tutorial/%,$(1)),$(patsubst spec/machines/tutorial/%,examples/counter/%,$(1)/),$(if $(filter spec/machines/turn spec/machines/turn/%,$(1)),$(patsubst spec/machines/turn/%,examples/turn/%,$(1)/),$(if $(filter spec/machines/fixtures spec/machines/fixtures/%,$(1)),$(patsubst spec/machines/fixtures/%,verification/fixtures/%,$(1)/),$(if $(filter spec/machines/shape-control spec/machines/nullary-init spec/machines/single-field spec/machines/nullary-single,$(1)),$(patsubst spec/machines/%,verification/fixtures/%,$(1)),$(if $(filter tests/chord_test.fnl,$(1)),examples/chord/chord_test.fnl,)))))
+resolve-selector = $(if $(call legacy-path,$(call selector-key,$(1))),$(call strip-trailing-slash,$(call legacy-path,$(call selector-key,$(1)))),$(1))
+resolve-selectors = $(foreach selector,$(1),$(call resolve-selector,$(selector)))
 
-TESTS ?= hosts/fennel/tests verification examples/counter examples/turn examples/chord
+TESTS ?= hosts/fennel/tests verification examples
 
 # Source installation layout: the macro module and its compile-time
 # dependencies, as .fnl sources under the LuaRocks-style Lua module tree.
@@ -20,13 +24,13 @@ VERIFY_FILES = hosts/fennel/src/lemma-machines/ir.fnl verification/quint/quint.f
 check: test check-machine-fixtures check-package examples
 
 test:
-	busted --loaders=lua,fennel --helper=scripts/busted-helper.lua --pattern=_test $(TESTS)
+	busted --loaders=lua,fennel --helper=scripts/busted-helper.lua --pattern=_test $(call resolve-selectors,$(TESTS))
 
 check-machine-fixtures:
 	fennel verification/machines/fixtures.fnl
 
 models:
-	fennel verification/machines/check.fnl $(call resolve-machines,$(MACHINES))
+	fennel verification/machines/check.fnl $(call resolve-selectors,$(MACHINES))
 
 check-machines: check models
 	$(MAKE) check-package-models
@@ -70,13 +74,13 @@ uninstall-verifier:
 .PHONY: explore tlc counts
 MACHINE ?= examples/counter
 explore:
-	fennel verification/machines/explore.fnl $(call resolve-machine,$(MACHINE)) $(MUTANT)
+	fennel verification/machines/explore.fnl $(call resolve-selector,$(MACHINE)) $(MUTANT)
 
 tlc:
-	fennel verification/machines/tlc.fnl $(call resolve-machines,$(MACHINES))
+	fennel verification/machines/tlc.fnl $(call resolve-selectors,$(MACHINES))
 
 counts:
-	fennel verification/machines/counts.fnl $(call resolve-machines,$(MACHINES))
+	fennel verification/machines/counts.fnl $(call resolve-selectors,$(MACHINES))
 
 .PHONY: examples examples-tlc chord-alloy
 examples:
