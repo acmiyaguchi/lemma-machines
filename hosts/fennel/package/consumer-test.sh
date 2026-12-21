@@ -52,7 +52,12 @@ LM_LIB ?= /usr/local/share/lua/5.4
 include $(LM_LIB)/lemma-machines/build.mk
 $(eval $(call lemma_machine,counter.lua,counter.fnl))
 $(eval $(call lemma_machine,build/other.lua,counter.fnl))
+$(eval $(call lemma_machine,checked.lua,checked.fnl))
 EOF
+
+# The checked step comes from the same source with a different import.
+sed 's/{: defmachine}/{:defmachine-checked defmachine}/' "$consumer/counter.fnl" > "$consumer/checked.fnl"
+grep -q 'defmachine-checked' "$consumer/checked.fnl" || fail "checked import was not applied"
 
 cat > "$consumer/run.lua" <<'EOF'
 assert(not pcall(require, "fennel"), "fennel is reachable at run time")
@@ -68,6 +73,20 @@ local ok, err = pcall(counter.step, s, {type = "tick"})
 assert(not ok and string.find(err, "no action accepts input tick", 1, true))
 local ok2, err2 = pcall(counter.initial, 0)
 assert(not ok2)
+local checked = require("checked")
+local function failure(f, ...)
+  local ok, e = pcall(f, ...)
+  assert(not ok and type(e) == "table", "expected a classified failure")
+  return e.failure, tostring(e)
+end
+local c = checked.step(checked.initial(2), {type = "tick"})
+assert(c.n == 1 and c.limit == 2)
+assert(failure(checked.initial, 0) == "requirement")
+assert(failure(checked.initial, 1.5) == "malformed")
+assert(failure(checked.step, {n = 2, limit = 2}, {type = "tick"}) == "disabled")
+assert(failure(checked.step, {limit = 2}, {type = "tick"}) == "malformed")
+local kind, text = failure(checked.step, {n = 0, limit = 2}, {type = "tock"})
+assert(kind == "malformed" and text:find("unknown input tock", 1, true), text)
 print(err2)
 EOF
 
@@ -83,8 +102,10 @@ if (cd "$consumer" && fennel --compile counter.fnl >/dev/null 2>&1); then
 fi
 pass "compile fails without the installed macro path"
 
-(cd "$consumer" && make -s LM_LIB="$lib")
+(cd "$consumer" && make -s LM_LIB="$lib" counter.lua checked.lua)
 [ -f "$consumer/counter.lua" ] || fail "counter.lua not generated"
+[ -f "$consumer/checked.lua" ] || fail "checked.lua not generated"
+! grep -Eq 'require *[("'"'"']' "$consumer/checked.lua" || fail "checked Lua calls require"
 ! grep -Eq 'require *[("'"'"']' "$consumer/counter.lua" || fail "generated Lua calls require"
 msg=$(run_lua) || fail "generated Lua failed under plain lua"
 case "$msg" in *"counter: init requirement 1 failed"*) ;;

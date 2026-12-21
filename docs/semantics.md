@@ -183,11 +183,13 @@ The [Lean expression proof](../proofs/Preservation.lean) covers only its own mat
 
 Let `L = −2⁶³` and `M = 2⁶³ − 1`.
 For the mathematical result `z` of each addition or subtraction, the profile supplies the following result.
+The checked profile is the meaning of a machine at run time.
+Native Lua is a fast path that agrees with it when the arguments are well typed and every evaluated operation has `L ≤ z ≤ M`.
 
 | Profile | Result at each operation | Where it applies |
 | --- | --- | --- |
 | Mathematical | `z` | Specification, Quint integers and the integer fragment in Lean |
-| Checked signed 64-bit | `z` when `L ≤ z ≤ M`, otherwise `evaluation` | [Portable Lua](../hosts/fennel/lua.fnl), [Python](../hosts/python/lemma/backend.py) and [JavaScript](../hosts/typescript/runtime.cjs) |
+| Checked signed 64-bit | `z` when `L ≤ z ≤ M`, otherwise `evaluation` | [Checked macro](machine-language.md#checked-execution), [portable Lua](../hosts/fennel/lua.fnl), [Python](../hosts/python/lemma/backend.py) and [JavaScript](../hosts/typescript/runtime.cjs) |
 | Native Lua 5.4 with 64-bit integers | `L + ((z − L) mod 2⁶⁴)` | [Default macro](../hosts/fennel/src/lemma-machines/macros.fnl) and default interpreter on integer operands |
 
 Model bounds restrict which parameters, states and inputs are considered.

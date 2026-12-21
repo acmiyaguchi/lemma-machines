@@ -292,6 +292,40 @@ Comparing a non-option field with `nil`, such as `(= state.count nil)`, still el
 Ordering comparisons and arithmetic reject options; unwrap them with `default` first.
 `if` branches of an option type and a payload type join to the option type.
 
+### Checked execution
+
+Overflow is an evaluation failure in this language.
+Every `+` and `-` must stay within signed 64-bit integers, even when a later operation would bring the result back in range.
+
+`defmachine` compiles a fast path that skips this check and trusts its caller.
+It gives the defined result when every argument is valid and no evaluated operation leaves that range.
+Outside those conditions its integers wrap, and malformed data has no defined result.
+
+For callers you do not control, import the checked macro under the same name.
+
+```fennel
+(import-macros {:defmachine-checked defmachine} :lemma-machines.macros)
+```
+
+The declaration, the module's fields and the results on valid data stay the same.
+`initial`, `enabled`, `step` and `step-with-action` validate every argument before evaluating anything.
+They raise a table with `failure` and `message` fields, which also prints as its message.
+
+| `failure` | Meaning |
+| --- | --- |
+| `malformed` | A parameter, state or input has a missing, mistyped or undeclared field, or an unknown input kind |
+| `requirement` | An `init` requirement is false |
+| `disabled` | No action accepts a valid input |
+| `evaluation` | An evaluated `+` or `-` overflows |
+
+```lua
+local ok, e = pcall(machine.step, state, input)
+if not ok and e.failure == "disabled" then ... end
+```
+
+The generated Lua still requires nothing at run time.
+The [tests](../hosts/fennel/tests/checked_test.fnl) compare it with the separate [portable adapter](../hosts/fennel/lua.fnl) on damaged and extreme data.
+
 ### Initialization
 
 `init` declares typed parameters, `requires` conditions over those parameters and helpers, and a record for the initial state.
@@ -419,7 +453,7 @@ Common elaboration messages, with `<...>` for the specific names:
 
 ## Numbers and check domains
 
-The compiled step uses Lua 5.4 integer arithmetic, which wraps on overflow: `math.maxinteger + 1` is `math.mininteger`.
+The default compiled step uses Lua 5.4 integer arithmetic, which wraps on overflow instead of [failing](#checked-execution): `math.maxinteger + 1` is `math.mininteger`.
 Quint's `int`, and Apalache's encoding of it, are unbounded mathematical integers.
 The default Lua macro does not check that range at run time.
 The [arithmetic profiles](semantics.md#arithmetic-profiles) give examples where an intermediate overflows even though the final mathematical result fits.
@@ -451,7 +485,7 @@ These are not part of the language today:
 - recursion, loops and higher-order functions;
 - reading the input tag in a guard, or reading another input kind's fields;
 - effects, conditional or variable-length outputs, nondeterministic choice or composition of machines;
-- run-time checks of input types, state types or invariants;
+- run-time checks of invariants;
 - names that do not translate to Quint (after `-` becomes `_`, `?` becomes `_p` and `!` becomes `_x`, a name must be a letter followed by letters, digits and `_`), two names that translate to the same Quint name, and strings containing `"`, `\` or a newline in the model.
 
 The [design note](extensions.md) describes proposals outside the shipped language.
@@ -500,7 +534,7 @@ make install PREFIX="$HOME/.local"
 
 | Installed file | Role |
 | --- | --- |
-| `$PREFIX/share/lua/5.4/lemma-machines/macros.fnl` | `defmachine` and `machine-ir` |
+| `$PREFIX/share/lua/5.4/lemma-machines/macros.fnl` | `defmachine`, `defmachine-checked` and `machine-ir` |
 | `$PREFIX/share/lua/5.4/lemma-machines/ir.fnl` | the elaborator, required by the macros at compile time |
 | `$PREFIX/share/lua/5.4/lemma-machines/fennel.fnl` | the emitter, required by the macros at compile time |
 | `$PREFIX/share/lua/5.4/lemma-machines/build.mk` | [GNU Make rule](../hosts/fennel/package/build.mk.in) with the installed compiler dependencies |

@@ -126,7 +126,8 @@ For other hosts, see the [standalone Python commands](hosts/python/README.md#pyt
 ## Scope and limitations
 
 Use trusted machine sources and domain files.
-The default Lua backend wraps integer overflow, while the portable adapters check signed 64-bit arithmetic.
+Integer overflow is an evaluation failure, which the [checked macro](docs/machine-language.md#checked-execution) and portable adapters report.
+The default Lua step skips that check and trusts its caller.
 The [language reference](docs/machine-language.md#unsupported) and [TypeScript capture rules](hosts/typescript/README.md#what-is-captured) describe the supported syntax.
 
 Model proofs cover the chosen domains and assumptions.
