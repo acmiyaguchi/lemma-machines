@@ -1,95 +1,145 @@
-# A typed counter in TypeScript
+# Typed policies in TypeScript
 
-Run the experiment from the repository root with Nix flakes and [uv with Python 3.15](../README.md).
-Node and TypeScript are confined to the optional shell.
+The [turn policy](../machines/turn.ts) is a typed declaration with six phases, three input variants, twelve ordered actions and seven invariants.
+The [compiler API reader](capture.cjs) checks the declaration against [contextual types](machine.d.ts) and inspects its syntax without executing the source.
+The [builder](../ts_machine.py) uses the [portable checker](../lemma/schema.py) to normalize and validate [v1 data](../../docs/portable-ir.md).
+Both the [JavaScript runtime](runtime.cjs) and the [finite models](../../scripts/machines/correspondence.fnl) consume this export.
+
+## Run the application
+
+From the repository root with Nix flakes and [uv with Python 3.15](../README.md), run the self-contained example.
 
 ```sh
-nix develop .#typescript -c make typescript
+nix develop .#typescript -c make typescript-consumer
 ```
 
-The [declaration](../machines/counter.ts) is the only TypeScript policy source.
-The [compiler API reader](capture.cjs) checks it with [contextual types](machine.d.ts) and walks its syntax tree without importing or running the policy.
-The [driver](../ts_counter.py) passes the result through the [portable checker](../lemma/schema.py), writes canonical [v1 data](../../docs/portable-ir.md) and reads it back.
-The [JavaScript backend](runtime.cjs) builds executable closures from these data.
-The [model bridge](../bridge.fnl) consumes the same export.
+The [build script](consumer.sh) type-checks the [application](consumer.cts) against the generated `turn.d.cts`.
+It also requires TypeScript to reject a reply missing `"steered?"`.
+It copies only `consumer.cjs` and `turn.cjs` into a fresh directory and launches Node with an empty environment.
+The example checks the states and action names after a refused tool call, settlement, steering and a terminal poll.
+It tests a disabled terminal input and a malformed value received at runtime separately.
+The optional shell supplies Node 22 and TypeScript 5.9.
+The running application needs only Node.
 
-## Call the generated code
-
-Enter the optional shell from the root.
-The following commands create two files in a fresh temporary directory.
+To build your own copy, enter the optional shell from the root.
 
 ```sh
 nix develop .#typescript
 cd portable
 work=$(mktemp -d)
-uv run --locked python ts_counter.py export machines/counter.ts > "$work/counter.ir"
-uv run --locked python ts_counter.py emit machines/counter.ts > "$work/counter.cjs"
+uv run --locked python ts_machine.py build machines/turn.ts "$work"
+cp typescript/consumer.cts "$work/"
+(cd "$work" && tsc --strict --target es2022 --module node16 --lib es2022 consumer.cts && node consumer.cjs)
+```
+
+Import the CommonJS file from a TypeScript application alongside the generated declarations.
+
+```ts
+import { initial, enabled, stepWithAction, type Input } from "./turn.cjs";
+
+const start = initial(2n, "none");
+const reply: Input = { type: "reply", stop: "tool-use", "calls?": true, "steered?": false };
+const names = enabled(start, reply);
+const [refused, selected] = stepWithAction(start, reply);
+```
+
+The only enabled action is `"reply-refuse"`.
+The returned state has phase `"refuse"`, one refusal and one request left.
+`step` returns the fresh state alone.
+Use the returned state for the next call and serialize calls for each turn.
+The application owns input validation at external boundaries, I/O, retries and side effects.
+The model assumes no edits between calls.
+
+For a local experiment, replace the source path with a trusted declaration.
+To inspect the export or use the original [counter](../machines/counter.ts), run these commands from `portable/` in the same shell.
+
+```sh
+uv run --locked python ts_machine.py export machines/turn.ts > "$work/turn.ir"
+uv run --locked python ts_machine.py emit machines/counter.ts > "$work/counter.cjs"
 node - "$work/counter.cjs" <<'JS'
 const counter = require(process.argv[2]);
 const first = counter.step(counter.initial(3n), { type: "add", by: 1n });
-const input = { type: "add", by: 2n };
-console.log(counter.enabled(first, input));
-console.log(counter.stepWithAction(first, input));
+console.log(counter.stepWithAction(first, { type: "add", by: 2n }));
 JS
 ```
 
-Only `add-to-limit` is enabled.
-The successor has count `3n`, limit `3n`, mode `"stopped"` and note `"limit"`.
-`step` returns a fresh state, while `stepWithAction` returns the pair of state and selected name.
-The CommonJS module needs only Node at runtime.
-The pinned shell uses Node 22 and TypeScript 5.9.
-Both commands accept a trusted copy of the declaration for local edits.
-The verification command always uses the checked-in counter and its matching domain.
+The second add selects `add-to-limit` and stops at count `3n` with note `"limit"`.
+The original `ts_counter.py export`, `emit` and `check` commands remain available.
 
 ## What is captured
 
 | TypeScript declaration | Portable meaning |
 | --- | --- |
-| `type State` with named fields | Sorted state fields |
-| `type Input` as a union of records with distinct literal `type` tags | Variants with their own fields |
+| `type State` with named fields | State fields sorted by name |
+| `type Input` as a record or union with distinct literal `type` tags | Variants with their own fields |
 | `bigint`, `boolean`, `string`, union of string literals | `int`, `bool`, `str`, enum |
-| `note?: string` | Optional string, omitted or `undefined` for absence |
+| `flag?: boolean` | Optional boolean, including present false |
 | Named single-return function | Pure helper with typed positional parameters |
-| `init` arrow returning `requires` and `fields` | Ordered predicates and initial assignments |
-| Ordered `actions` with a name, input tag, guard and update | First-match dispatch and simultaneous assignments |
-| Named invariant arrows | State predicates emitted into the model |
+| `init` arrow returning `requires` and `fields` | Ordered requirements and initial assignments |
+| Ordered `actions` with names, input tags, guards and updates | First-match dispatch and simultaneous assignments |
+| Named invariant arrows | State predicates for verification |
 
-The reader recognizes literal values, parameter references, direct state and input field reads, calls to earlier helpers, strict equality and inequality, comparisons, binary addition and subtraction, boolean negation and short-circuit operators.
+Use exact string keys such as `"disabled?"` for fields and read them with `state["disabled?"]`.
+Literal action, invariant and variant names also keep their spelling.
+Only helper and parameter identifiers use dollar escapes.
+
+| Identifier spelling | IR spelling |
+| --- | --- |
+| `tools$q` | `tools?` |
+| `tool$hchoice` | `tool-choice` |
+| `run$x` | `run!` |
+| `price$$` | `price$` |
+
+The reader rejects unknown escapes, duplicate fields and parameters, and collisions among helper, action and invariant names.
+For example, an action called `"tools?"` would collide with `tools$q`.
+Callback parameters are `state` and `input` in that order, with unused trailing parameters omitted.
+Invariants see state alone.
+A guard or update may read only fields of its own input variant.
+
+Supported expressions include literals, parameter references, direct field reads, earlier helper calls, strict equality and inequality, ordered comparisons, addition and subtraction, boolean negation, `&&`, `||` and conditional `p ? x : y`.
+The reader checks both branches and the runtime evaluates only the selected one.
 A comparison with `undefined` on the right tests presence or absence.
-For example, `state.note === undefined` lowers to `(not (some? state.note))`.
-The reader checks expression syntax even in unreachable branches.
-Unsupported forms fail with a source position.
-The negative cases cover assignment, increment, external capture, an unsupported call, reading a field of another variant and a literal outside the signed range.
+For example, `state.flag !== undefined` is true for present false.
+`defaultValue(input.v, state.a + 1n)` evaluates both arguments even when `v` is present.
+At the maximum signed integer the fallback overflows in the [probe](../machines/probe.ts).
+The reader rejects `??` because its lazy fallback would hide that error.
+The [rejection cases](../ts_conformance.py) require source positions for incompatible branches, an invalid variant read, mutation, external capture, unsupported calls, name collisions and out-of-range literals.
 
-Use ordinary data records containing only declared fields.
-Integers must be `bigint` values within the [signed 64-bit profile](../../docs/semantics.md#arithmetic-profiles).
-JavaScript `Number` values are rejected even when integral.
-Each addition and subtraction checks the result before any subsequent operation.
-The JSON transport retains the original integer token when converting to `BigInt`.
-Strings must be well-formed Unicode, so arbitrary byte strings in v1 are outside this experiment.
-An absent optional assignment clears the field, while an omitted update preserves its old value.
-Exceptions carry a `kind` of `malformed`, `requirement`, `disabled` or `evaluation`.
-The [direct API tests](test.cjs) also cover bad records and arguments outside the wire range.
+## Runtime contract
 
-## Results and limits
+Use plain data records containing only declared fields, with no getters or proxies.
+Trailing optional parameters can be omitted.
+An omitted optional field or `undefined` means absence.
+An explicit assignment to `undefined` clears an option, while an omitted update preserves its old value.
+Pass well-formed Unicode strings and signed `bigint` values from −2⁶³ through 2⁶³−1.
+The source reader accepts nonnegative `bigint` literals through 2⁶³−1.
+The runtime rejects `Number` arguments and checks each intermediate sum and difference.
+Transport uses original JSON integer tokens to avoid rounding.
+Exceptions have a `kind` of `malformed`, `requirement`, `disabled` or `evaluation`.
+The [direct API tests](test.cjs) cover bad records, integer limits and arguments outside the wire range.
 
-- **Source capture.** The canonical counter exports from TypeScript, Fennel and Hy are identical after removing diagnostic locations.
-  TypeScript and Hy share normalization, so this comparison does not independently validate every inferred type.
-- **Execution.** The [16 handwritten observations](../observations.py) agree in JavaScript and for all three exports on portable Lua and Python.
-  The [replay driver](replay.cjs) receives only the queries.
-  A separate native search checks the Fennel implementation against the interpreter on the TypeScript export.
-  Replaying the resulting three initializations and all 168 reachable queries agrees in JavaScript, portable Lua and Python.
-  Of those queries, 117 are disabled.
-- **Finite model.** The [tutorial domain](../../spec/machines/tutorial/domain.fnl) covers limits 1–3, counts 0–3, both modes, absent, manual and limit notes, add amounts 0–4, a stop with absent or manual reason, and reset.
-  TLC reports no violation of domain closure, determinism or the three invariants in 21 reachable states.
-  A separate run starts at all 33 domain states satisfying the checks and finds no preservation failure.
-- **Controls.** Changing `<` to `<=` at the exact fill enables both adds.
-  JavaScript selects `add-below` and TLC reports a violation of `Deterministic`.
-  Replacing checked subtraction with a signed wrap changes the unreachable minimum-count probe from evaluation failure to `add-to-limit`.
-  A crashed tool or a surviving mutant fails the command.
+## Reproduce the evidence
 
-The counter warrants a second experiment with more complex optional data and conditional expressions.
-It establishes feasibility for a narrow typed declaration.
-The implementation does not accept general TypeScript or implement the full portable expression language.
-It trusts the TypeScript compiler, syntax mapping, shared normalization and codec, JavaScript runtime, domain builder and model adapter.
-The [preservation contract](../../docs/preservation.md) states the limits of transfer from finite results to executing code.
+From the repository root, choose a target with `nix develop .#typescript -c make`.
+
+| Target | Scope |
+| --- | --- |
+| `typescript-check` | Solver-free capture, handwritten cases, runtime controls and exhaustive replay |
+| `typescript-check CASE=probe` | All 18 boundary observations and their controls |
+| `typescript-check CASE=turn` | Handwritten cases, all reachable queries and the independent steering rule |
+| `typescript-consumer` | Isolated Node application and negative type check |
+| `typescript-models` | Counter reachability, induction and an overlapping-guard mutant in TLC |
+| `turn-correspondence` | Turn relation in Quint and TLC, model controls and the steering mutant |
+| `typescript` | All four cases, the consumer and both model targets |
+
+The [shared cases](../README.md#shared-cases) compare the three host exports after stripping only source locations.
+Hy and TypeScript share normalization, so the suite also checks independent trees and observations.
+The [Node replay driver](replay.cjs) receives field declarations and queries without expected answers.
+It freezes the caller's records and compares `step` with `stepWithAction` even on rejected calls.
+The [clear](../machines/clear.ts) control reverses actions that produce identical successors.
+Other controls expose an incorrect lazy default, sequential swap, arithmetic wraparound, overlap and a lost steering reset.
+
+The [finite comparison](../../docs/preservation.md#what-carries-over-to-turn) covers 53 reachable turn states and 43 inputs per state.
+Within those bounds the evidence supports the seven state invariants and deterministic dispatch for a caller following the contract.
+The [steering rule](../../docs/steering-contract.md) checks a separate property of observed transitions.
+These checks leave arbitrary TypeScript programs, other domains, application effects, host compilers and correctness of the model translations outside the guarantee.

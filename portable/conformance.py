@@ -18,6 +18,12 @@ from lemma.runtime import boards, compare, replay
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 FENNEL = os.getenv("FENNEL", "fennel")
+SOURCES = {
+    "clear": "portable/machines/clear.fnl",
+    "counter": "spec/machines/tutorial/machine.fnl",
+    "turn": "spec/machines/turn/machine.fnl",
+    "probe": "portable/machines/probe.fnl",
+}
 
 
 def bridge(*args):
@@ -105,7 +111,7 @@ def queens(work, reference):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("case", nargs="?", choices=["clear", "counter", "turn", "probe", "queens"])
+    parser.add_argument("case", nargs="?", choices=[*SOURCES, "queens"])
     parser.add_argument("--reference", type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
@@ -114,10 +120,7 @@ def main():
         invalid.write_text("(defmachine invalid (state {:n int}) (init [] {:n 1}))")
         result = export(work, invalid)
         codec.require(result.returncode and result.stderr and not result.stdout, "partial export")
-        for case, path in [("clear", "portable/machines/clear.fnl"),
-                           ("counter", "spec/machines/tutorial/machine.fnl"),
-                           ("turn", "spec/machines/turn/machine.fnl"),
-                           ("probe", "portable/machines/probe.fnl")]:
+        for case, path in SOURCES.items():
             if not args.case or args.case == case:
                 src = HERE / f"machines/{case}.hy"
                 machines = list(pair(work, case, path, parse(src.read_text(), str(src))))

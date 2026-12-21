@@ -6,6 +6,12 @@ The result is a tree of records and sequences.
 The [wire format](portable-ir.md) encodes that tree inside `(lemma-ir 1 …)`.
 The envelope, record key ordering and string escaping belong to the codec.
 
+The [TypeScript reader](../portable/typescript/capture.cjs) walks the compiler's syntax tree and uses the same [normalizer](../portable/lemma/schema.py) as Hy.
+For example, the [turn declaration](../portable/machines/turn.ts) spells the helper `tools$q` and the initializer parameter `tool$hchoice`.
+Their IR names are `tools?` and `tool-choice`.
+Field keys and literal bracket reads preserve the exact string, so `state["disabled?"]` reads `disabled?`.
+See the [capture rules](../portable/typescript/README.md#what-is-captured) for the supported subset and rejection cases.
+
 ## Building the tree
 
 A machine has eight keys, including empty lists for unused declaration groups.

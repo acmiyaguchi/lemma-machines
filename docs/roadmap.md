@@ -5,16 +5,17 @@ The [preservation contract](preservation.md) describes the evidence we have toda
 
 ## Shared semantics
 
-The M6 [elaboration guide](elaboration.md), [expression rules](semantics.md) and [shared cases](../portable/README.md#shared-cases) document how a Fennel or Hy declaration becomes [portable IR](portable-ir.md).
+The M6 [elaboration guide](elaboration.md), [expression rules](semantics.md) and [shared cases](../portable/README.md#shared-cases) describe how Fennel and Hy declarations become [portable IR](portable-ir.md).
+The [TypeScript reader](../portable/typescript/README.md) now captures the same four examples.
 Keep independent expectations for new expressions and for decisions that produce identical successor states.
 
-The [preservation checks](preservation.md#what-carries-over-to-turn) cover every reachable turn query in Lua.
-Extending the Quint and TLC relation comparison to turn would test the model translations on a policy with more input variants and optional values.
+## After the turn policy
 
-## After the TypeScript counter
+The [M7 checks](preservation.md#what-carries-over-to-turn) compare every reachable decision in the bounded turn domain across Lua, Python, JavaScript, Quint and TLC.
+The [application](../portable/typescript/consumer.cts) exercises the generated policy without development tools at runtime.
 
-The [TypeScript experiment](../portable/typescript/README.md) establishes that a typed counter declaration can feed both executable JavaScript and a finite model.
-The next useful case is the [boundary probe](../portable/machines/probe.hy).
-Test optional booleans, evaluation order, simultaneous updates and overlapping guards before attempting the full turn policy or another host such as Clojure.
+The [steering contract](steering-contract.md) catches a defect that passes all generated state invariants.
+When expanding coverage, prioritize independently stated transition properties that can distinguish such decisions.
+For any further host experiment, use the boundary probe and the shared cases before relying on aggregate state counts.
 
-See the [research journal](research-journal.md) for the reasoning behind this order.
+See the [research journal](research-journal.md) for the findings and the [issue tracker](https://github.com/acmiyaguchi/lemma-machines/issues) for actionable work.

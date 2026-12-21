@@ -28,3 +28,20 @@ This second example explains why the finite domain alone cannot establish the er
 The result justifies trying the [probe](../portable/machines/probe.hy) before extending TypeScript to the turn policy.
 Present false, eager defaults and later guard failures would exercise semantics that the counter leaves open.
 TypeScript shares normalization with Hy, so handwritten type expectations and the independent Fennel exporter remain important.
+
+## 2026-12-20 — From the probe to a typed turn policy
+
+The [probe](../portable/machines/probe.ts) exposed a choice in the TypeScript syntax.
+An eager default must still signal overflow in the fallback when the option holds a value.
+A JavaScript `??` expression skips the fallback in that case.
+We used an explicit `defaultValue` call and kept the ordinary lazy conditional.
+A deliberately lazy implementation fails observation 11 and a sequential swap fails observation 2.
+
+The [turn comparison](preservation.md#what-carries-over-to-turn) exercised all nine parameter tuples and 2,279 reachable queries.
+The separate [steering rule](steering-contract.md) caught 20 wrong refusal counts on an export whose seven state invariants still held.
+A model edit that removed one reply left the reachable state set unchanged because another input reached the same successor.
+Retaining the input index through TLC graph exploration exposed that missing edge.
+
+The [typed consumer](../portable/typescript/consumer.cts) used only the application and policy files at runtime.
+The finite evidence applies under the caller assumptions in the preservation contract.
+The application still decides which inputs to send and when to perform external effects.

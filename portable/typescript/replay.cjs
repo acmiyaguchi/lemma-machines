@@ -1,35 +1,72 @@
-// Replay only the query part of each counter observation against a built module.
+// Replay queries with only the validated field declarations and a built module.
+// Expected outcomes never cross the process boundary.
 "use strict";
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const api = require(process.argv[2]);
-const queries = JSON.parse(fs.readFileSync(0, "utf8"), (_, v, context) =>
-  typeof v === "number" ? BigInt(context.source) : v);
+const { params, state, inputs, queries } = JSON.parse(fs.readFileSync(0, "utf8"), (_, value, context) =>
+  typeof value === "number" ? BigInt(context.source) : value);
+const variants = new Map(inputs.map(i => [i.kind, i.fields]));
+
+function malformed() {
+  throw Object.assign(new Error("invalid slots"), { kind: "malformed" });
+}
+
+function unpack(fields, slots) {
+  if (!Array.isArray(slots) || slots.length !== fields.length) malformed();
+  return fields.map((f, i) => {
+    const slot = slots[i];
+    if (f.type.kind !== "option") return slot;
+    if (!Array.isArray(slot) || slot.length > 1) malformed();
+    return slot[0];
+  });
+}
+
+function record(fields, slots) {
+  const values = unpack(fields, slots);
+  return Object.fromEntries(fields.map((f, i) => [f.name, values[i]]).filter(([, v]) => v !== undefined));
+}
+
+function pack(row) {
+  assert.ok(Object.keys(row).every(k => state.some(f => f.name === k)), "undeclared successor field");
+  return state.map(f => {
+    const present = Object.hasOwn(row, f.name);
+    if (f.type.kind === "option") return present ? [row[f.name]] : [];
+    assert.ok(present, "missing successor field " + f.name);
+    return row[f.name];
+  });
+}
 
 function observe(query) {
   const event = {};
   try {
     let post;
     if (query.init) {
-      post = api.initial(...query.init);
+      post = api.initial(...unpack(params, query.init));
     } else {
-      const [count, limit, mode, note] = query.pre;
-      const state = Object.freeze({ count, limit, mode, ...(note.length ? { note: note[0] } : {}) });
-      const input = { type: query.input };
-      if (input.type === "add") input.by = query.args[0];
-      if (input.type === "stop" && query.args[0].length) input.why = query.args[0][0];
-      Object.freeze(input);
+      const pre = Object.freeze(record(state, query.pre));
+      const input = Object.freeze({ type: query.input, ...record(variants.get(query.input) ?? [], query.args) });
       try {
-        event.enabled = api.enabled(state, input);
+        event.enabled = api.enabled(pre, input);
       } catch (error) {
-        if (!["evaluation", "malformed"].includes(error.kind)) throw error;
+        // A later guard can fail even when the first matching step succeeds.
+        if (error.kind !== "evaluation" && error.kind !== "malformed") throw error;
       }
-      [post, event.action] = api.stepWithAction(state, input);
-      assert.notEqual(post, state);
-      assert.notEqual(post, input);
-      assert.deepEqual(api.step(state, input), post);
+      try {
+        [post, event.action] = api.stepWithAction(pre, input);
+      } catch (error) {
+        if (error.kind) assert.throws(() => api.step(pre, input), { kind: error.kind });
+        throw error;
+      }
+      const plain = api.step(pre, input);
+      assert.deepEqual(plain, post);
+      assert.notEqual(plain, post, "reused successor");
+      for (const row of [plain, post]) {
+        assert.notEqual(row, pre, "aliased state");
+        assert.notEqual(row, input, "aliased input");
+      }
     }
-    event.post = [post.count, post.limit, post.mode, Object.hasOwn(post, "note") ? [post.note] : []];
+    event.post = pack(post);
   } catch (error) {
     if (!error.kind) throw error;
     event.failure = error.kind;

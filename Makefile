@@ -62,9 +62,20 @@ portable:
 portable-models:
 	sh portable/models.sh
 
-.PHONY: typescript
-typescript:
-	cd portable && uv run --locked python -u ts_counter.py check
+.PHONY: typescript typescript-check typescript-models turn-correspondence typescript-consumer
+typescript: typescript-check typescript-consumer typescript-models turn-correspondence
+
+typescript-check:
+	cd portable && uv run --locked python -u ts_conformance.py $(CASE)
+
+typescript-models:
+	cd portable && uv run --locked python -u ts_models.py counter
+
+turn-correspondence:
+	cd portable && uv run --locked python -u ts_models.py turn
+
+typescript-consumer:
+	sh portable/typescript/consumer.sh
 
 .PHONY: correspondence
 correspondence:

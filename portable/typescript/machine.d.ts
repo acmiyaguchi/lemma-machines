@@ -1,4 +1,6 @@
-// Contextual types for the counter experiment. The declaration is never executed.
+// Contextual types for source capture. The declaration is never executed.
+declare function defaultValue<T>(option: T | undefined, fallback: T): T;
+
 type Machine<S, I extends { type: string }> = {
   name: string;
   init: (...args: never[]) => { requires: boolean[]; fields: S };

@@ -7,7 +7,7 @@ The [theory note](machine-theory.md) states the semantics more formally, and the
 
 ## Portable execution
 
-[Elaboration to portable IR](elaboration.md) maps both host declarations to a typed tree and gives an executable example.
+[Elaboration to portable IR](elaboration.md) maps host declarations to a typed tree and gives an executable example.
 The [typing and evaluation rules](semantics.md) cover each expression, including type joins, coercions and evaluation failures.
 
 The [Hy frontend and runtime](../portable/README.md) share the [v1 machine and trace format](portable-ir.md) with Fennel.
@@ -16,9 +16,11 @@ The portable Lua adapter and Hy backend reject malformed records and distinguish
 They check signed 64-bit arithmetic at every intermediate operation and report overflow as an evaluation failure.
 The Fennel tutorial below uses the original macro with native Lua arithmetic and caller-supplied typed records.
 
-An optional [TypeScript prototype](../portable/typescript/README.md) captures the capped counter with the TypeScript compiler API.
-Its checked JavaScript module uses `bigint` for integers and `undefined` for absence.
-The prototype covers the counter fragment only.
+The optional [TypeScript frontend](../portable/typescript/README.md#what-is-captured) captures clear, probe, counter and turn with the compiler API.
+The [reader](../portable/typescript/capture.cjs) accepts named record types, input variants with literal tags, single-return helpers and one typed machine constant.
+It recognizes lazy conditionals and an eager `defaultValue` operation.
+The [checked JavaScript module](../portable/typescript/runtime.cjs) uses signed 64-bit `bigint` values, well-formed Unicode strings and `undefined` for absence.
+The [builder](../portable/ts_machine.py) also emits TypeScript declarations for the standalone Node API.
 
 ## Tutorial: a capped counter
 

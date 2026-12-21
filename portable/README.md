@@ -88,8 +88,9 @@ It also fetches the pinned upstream N=4 model and compares its TLC boards.
 Set TLA_EXAMPLES to reuse a reference cache.
 The last command runs the existing Fennel regression and verification suites.
 
-The [TypeScript counter](typescript/README.md) has its own optional command.
-It uses the same v1 checker and counter observations.
+Run `nix develop .#typescript -c make typescript-check` to include the optional [TypeScript frontend](typescript/README.md) and JavaScript runtime.
+This solver-free command uses the same v1 checker, trees and observations, followed by exhaustive counter and turn replay.
+The separate `turn-correspondence` target checks the [finite turn models](../docs/preservation.md#what-carries-over-to-turn).
 
 ### Shared cases
 
@@ -98,12 +99,12 @@ A case has a name, two trusted surface declarations, any expected typed nodes or
 The [runner](conformance.py) checks each Fennel export for stable bytes, reads each export back and compares canonical trees after removing only `at`.
 Agreement between hosts alone cannot establish the intended semantics.
 
-| Case | Fennel | Hy | Independent checks |
-| --- | --- | --- | --- |
-| clear | [clear.fnl](machines/clear.fnl) | [clear.hy](machines/clear.hy) | Entire normalized tree, omission, clearing and priority with identical successors |
-| probe | [probe.fnl](machines/probe.fnl) | [probe.hy](machines/probe.hy) | Enum and option joins, simultaneous swap, present false, eager and lazy operands, overflow and later guard failure |
-| counter | [machine.fnl](../spec/machines/tutorial/machine.fnl) | [counter.hy](machines/counter.hy) | Exact fill, overshoot, reset, malformed calls and integer limits |
-| turn | [machine.fnl](../spec/machines/turn/machine.fnl) | [turn.hy](machines/turn.hy) | Steering, refusal and tool dispatch |
+| Case | Fennel | Hy | Optional TypeScript | Independent checks |
+| --- | --- | --- | --- | --- |
+| clear | [clear.fnl](machines/clear.fnl) | [clear.hy](machines/clear.hy) | [clear.ts](machines/clear.ts) | Entire normalized tree, omission, clearing and priority with identical successors |
+| probe | [probe.fnl](machines/probe.fnl) | [probe.hy](machines/probe.hy) | [probe.ts](machines/probe.ts) | Enum and option joins, simultaneous swap, present false, eager and lazy operands, overflow and later guard failure |
+| counter | [machine.fnl](../spec/machines/tutorial/machine.fnl) | [counter.hy](machines/counter.hy) | [counter.ts](machines/counter.ts) | Exact fill, overshoot, reset, malformed calls and integer limits |
+| turn | [machine.fnl](../spec/machines/turn/machine.fnl) | [turn.hy](machines/turn.hy) | [turn.ts](machines/turn.ts) | Steering after a refusal, aborted calls, provider errors, cap and tool dispatch |
 
 The [elaboration cases](elaboration.py) give expected records directly, without calling either checker to construct them.
 For example, the two branches of `(if input.keep :yes :no)` infer a sorted enum even though the destination field accepts any string.

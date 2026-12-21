@@ -57,6 +57,13 @@ def turn():
              ["reply-execute"], [[], False, [], "execute", 0, 2]),
         step(request, "reply", [False, [], False, "error"], ["reply-error"],
              [[], True, ["unknown"], "failed", 1, 2]),
+        step(request, "reply", [True, [], True, "aborted"], ["reply-poll"],
+             [[], True, [], "poll", 0, 1]),
+        step(request, "reply", [True, ["probe"], True, "error"], ["reply-error"],
+             [[], True, ["probe"], "failed", 1, 2]),
+        dict(init=[2, []], post=[[], False, [], "request", 0, 2]),
+        step([[], True, [], "poll", 0, 0], "polled", [True], ["poll-cap"],
+             [[True], True, ["tool-call loop exceeded safety cap"], "failed", 0, 0]),
     ])
 
 

@@ -4,6 +4,9 @@ These rules describe the shared Fennel and Hy fragment of [portable IR v1](porta
 [Elaboration](elaboration.md) describes the declaration records and the spelling of literals.
 The implementation references are the [Fennel elaborator](../src/lemma-machines/ir.fnl), [Hy reader](../portable/lemma/frontend.py) and [portable checker](../portable/lemma/schema.py).
 The [conformance cases](../portable/README.md#shared-cases) exercise the rules against independent expectations.
+The [TypeScript reader](../portable/typescript/README.md#what-is-captured) lowers its supported syntax to the same typed expressions.
+In particular, `p ? x : y` evaluates only the selected branch, while `defaultValue(v, fallback)` evaluates both arguments.
+The reader rejects `??` because it would skip the fallback when the option is present.
 
 ## Typing environments
 
@@ -184,7 +187,7 @@ For the mathematical result `z` of each addition or subtraction, the profile sup
 | Profile | Result at each operation | Where it applies |
 | --- | --- | --- |
 | Mathematical | `z` | Specification, Quint integers and the integer fragment in Lean |
-| Checked signed 64-bit | `z` when `L ≤ z ≤ M`, otherwise `evaluation` | [Portable Lua](../portable/lua.fnl), [Python](../portable/lemma/backend.py) and the [JavaScript counter](../portable/typescript/runtime.cjs) |
+| Checked signed 64-bit | `z` when `L ≤ z ≤ M`, otherwise `evaluation` | [Portable Lua](../portable/lua.fnl), [Python](../portable/lemma/backend.py) and [JavaScript](../portable/typescript/runtime.cjs) |
 | Native Lua 5.4 with 64-bit integers | `L + ((z − L) mod 2⁶⁴)` | [Default macro](../src/lemma-machines/macros.fnl) and default interpreter on integer operands |
 
 Model bounds restrict which parameters, states and inputs are considered.
@@ -198,7 +201,7 @@ The extreme values below are runtime and mathematical examples outside the tutor
 The portable v1 codecs require integer literals in `[L,M]`.
 On decimal `9223372036854775808` or `-9223372036854775809` the Fennel reader produces a non-integer number and elaboration fails.
 Hy can read the larger integer and infer `int`, but writing v1 or constructing the checked backend fails.
-The TypeScript prototype accepts nonnegative `bigint` literals through `M` and uses signed `bigint` arguments.
+The TypeScript reader accepts nonnegative `bigint` literals through `M` and uses signed `bigint` arguments.
 It reads integer tokens without first rounding them to JavaScript `Number` values.
 
 Use ordinary records, declared variants and the exact scalar types at every call.

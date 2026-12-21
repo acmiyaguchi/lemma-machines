@@ -8,7 +8,8 @@ const operators = new Map([
   ["&&", "and"], ["||", "or"], ["===", "="], ["!==", "not="],
   ...["+", "-", "<", ">", "<=", ">="].map(op => [op, op]),
 ]);
-const by = key => (a, b) => Buffer.compare(Buffer.from(a[key]), Buffer.from(b[key]));
+const bytes = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+const by = key => (a, b) => bytes(a[key], b[key]);
 
 function capture(filename) {
   const program = ts.createProgram([filename, path.join(__dirname, "machine.d.ts")], {
@@ -36,7 +37,21 @@ function capture(filename) {
 
   function string(node) {
     check(ts.isStringLiteral(node), node, "expected a string literal");
+    check(node.text.isWellFormed(), node, "expected a well-formed Unicode string");
     return node.text;
+  }
+  // Field keys use their exact spelling. Only identifiers that cannot be
+  // quoted (functions and parameters) need the reversible dollar escapes.
+  function binding(node) {
+    check(ts.isIdentifier(node), node, "expected an identifier");
+    const escapes = { q: "?", h: "-", x: "!", $: "$" };
+    return node.text.replace(/\$(.?)/gu, (_, code) => {
+      check(Object.hasOwn(escapes, code), node, "unknown name escape in " + node.text);
+      return escapes[code];
+    });
+  }
+  function key(node) {
+    return ts.isIdentifier(node) ? node.text : string(node);
   }
   function type(node) {
     if (node.kind === ts.SyntaxKind.BigIntKeyword) return { kind: "int" };
@@ -47,15 +62,18 @@ function capture(filename) {
       check(ts.isLiteralTypeNode(t), t, "expected enum literal");
       return string(t.literal);
     });
-    return { kind: "enum", values: [...new Set(values)].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b))) };
+    return { kind: "enum", values: [...new Set(values)].sort(bytes) };
   }
   function fields(node, variant = false) {
     check(ts.isTypeLiteralNode(node), node, "expected record type");
     const fields = [];
+    const names = new Set(variant ? [] : ["type"]);
     let kind;
     for (const p of node.members) {
-      check(ts.isPropertySignature(p) && ts.isIdentifier(p.name) && p.type, p, "expected typed field");
-      const name = p.name.text;
+      check(ts.isPropertySignature(p) && p.type, p, "expected typed field");
+      const name = key(p.name);
+      check(name && !names.has(name), p, "duplicate or reserved field " + name);
+      names.add(name);
       if (variant && name === "type") {
         check(!p.questionToken && ts.isLiteralTypeNode(p.type), p, "expected literal input tag");
         kind = string(p.type.literal);
@@ -69,18 +87,24 @@ function capture(filename) {
     check(kind, node, "missing input tag");
     return { kind, fields };
   }
-  function parameters(fn) {
+  function parameters(fn, optional = false) {
+    const names = new Set();
     return fn.parameters.map(p => {
       check(ts.isIdentifier(p.name) && !p.initializer && !p.dotDotDotToken &&
-            !p.questionToken && p.name.text !== "undefined", p, "expected plain parameter");
-      return p.name.text;
+            (optional || !p.questionToken) && !["undefined", "defaultValue"].includes(p.name.text),
+            p, "expected plain parameter");
+      const name = binding(p.name);
+      check(!names.has(name), p, "duplicate parameter " + name);
+      names.add(name);
+      return name;
     });
   }
   function typed(fn) {
-    return parameters(fn).map((name, i) => {
+    return parameters(fn, true).map((name, i) => {
       const p = fn.parameters[i];
       check(p.type, p, "missing parameter type");
-      return { name, type: type(p.type) };
+      const t = type(p.type);
+      return { name, type: p.questionToken ? { kind: "option", of: t } : t };
     });
   }
   function unwrap(n) {
@@ -106,6 +130,14 @@ function capture(filename) {
     return n.elements;
   }
   const helpers = [];
+  // These declarations share a namespace in v1. Diagnose a collision at
+  // the second source spelling, including conflicts across different kinds.
+  const declarations = new Set();
+  function declare(name, node) {
+    check(name && !declarations.has(name), node, "duplicate or empty declaration " + name);
+    declarations.add(name);
+    return name;
+  }
   function expression(node, vars, roots = []) {
     const n = unwrap(node);
     const recur = arg => expression(arg, vars, roots);
@@ -121,18 +153,26 @@ function capture(filename) {
     if (n.kind === ts.SyntaxKind.FalseKeyword) return lit(false);
     if (ts.isIdentifier(n)) {
       if (n.text === "undefined") return { op: "none", at: atNode };
-      check(vars.includes(n.text), n, `external capture ${n.text}`);
-      return { op: "var", name: n.text, at: atNode };
+      const name = binding(n);
+      check(vars.includes(name), n, `external capture ${n.text}`);
+      return { op: "var", name, at: atNode };
     }
-    if (ts.isPropertyAccessExpression(n) && !n.questionDotToken && ts.isIdentifier(n.expression)) {
+    if ((ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n)) &&
+        !n.questionDotToken && ts.isIdentifier(n.expression)) {
       const op = n.expression.text;
       check(roots.includes(op), n, `external capture ${op}`);
-      return { op, field: n.name.text, at: atNode };
+      const field = ts.isElementAccessExpression(n) ? string(n.argumentExpression) : n.name.text;
+      return { op, field, at: atNode };
+    }
+    if (ts.isConditionalExpression(n)) {
+      return { op: "if", args: [n.condition, n.whenTrue, n.whenFalse].map(recur), at: atNode };
     }
     if (ts.isCallExpression(n)) {
-      const name = n.expression.getText(file);
-      check(!n.questionDotToken && !n.typeArguments && ts.isIdentifier(n.expression) &&
-            !vars.includes(name) && !roots.includes(name) && helpers.some(h => h.name === name),
+      check(!n.questionDotToken && !n.typeArguments && ts.isIdentifier(n.expression),
+            n, "unsupported call " + n.expression.getText(file));
+      const name = binding(n.expression);
+      if (name === "defaultValue") return { op: "default", args: n.arguments.map(recur), at: atNode };
+      check(!vars.includes(name) && !roots.includes(name) && helpers.some(h => h.name === name),
             n, `unsupported call ${name}`);
       return { op: "call", name, args: n.arguments.map(recur), at: atNode };
     }
@@ -169,15 +209,26 @@ function capture(filename) {
     check(!stmt.modifiers, stmt, "unsupported declaration modifier");
     if (ts.isTypeAliasDeclaration(stmt) && !stmt.typeParameters) {
       if (stmt.name.text === "State" && !state) state = fields(stmt.type);
-      else if (stmt.name.text === "Input" && !inputs && ts.isUnionTypeNode(stmt.type))
-        inputs = stmt.type.types.map(t => fields(t, true)).sort(by("kind"));
+      else if (stmt.name.text === "Input" && !inputs) {
+        const variants = ts.isUnionTypeNode(stmt.type) ? stmt.type.types : [stmt.type];
+        const seen = new Set();
+        inputs = variants.map(t => {
+          const input = fields(t, true);
+          check(!seen.has(input.kind), t, "duplicate input " + input.kind);
+          seen.add(input.kind);
+          return input;
+        }).sort(by("kind"));
+      }
       else check(false, stmt, "expected State or discriminated Input");
     } else if (ts.isFunctionDeclaration(stmt)) {
       const body = stmt.body?.statements;
       check(stmt.name && !stmt.asteriskToken && !stmt.typeParameters && body?.length === 1 &&
             ts.isReturnStatement(body[0]) && body[0].expression, stmt, "expected single-return helper");
       const params = typed(stmt);
-      helpers.push({ name: stmt.name.text, params, at: at(stmt),
+      const name = declare(binding(stmt.name), stmt.name);
+      check(!["defaultValue", "undefined", "and", "or", "not", "some?"].includes(name), stmt.name,
+            "reserved helper " + name);
+      helpers.push({ name, params, at: at(stmt),
                      body: expression(body[0].expression, params.map(p => p.name)) });
     } else {
       check(!declaration && ts.isVariableStatement(stmt) &&
@@ -203,11 +254,11 @@ function capture(filename) {
             fields: assignments(init.fields, vars) },
     actions: array(m.actions).map(node => {
       const a = object(node, ["name", "input", "guard", "update"]);
-      return { name: string(a.name), input: string(a.input), at: at(node),
+      return { name: declare(string(a.name), a.name), input: string(a.input), at: at(node),
                guard: callback(a.guard), update: callback(a.update, true) };
     }),
     invariants: Object.entries(object(m.invariants)).map(([name, fn]) =>
-      ({ name, expr: callback(fn, false, ["state"]), at: at(fn) })),
+      ({ name: declare(name, fn), expr: callback(fn, false, ["state"]), at: at(fn) })),
   };
   diagnostics(program.getSemanticDiagnostics());
   return result;

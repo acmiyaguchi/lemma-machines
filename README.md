@@ -4,6 +4,7 @@ Lemma Machines explores how programmers can write executable policies in their h
 
 Write a sequential state machine with `defmachine` in [Fennel](spec/machines/tutorial/machine.fnl) or [Hy](portable/README.md).
 The macros accept a restricted set of expressions so the library can derive executable code and verification models from a shared intermediate representation (IR).
+An optional [TypeScript frontend](portable/typescript/README.md) reads typed declarations into the same IR and builds a standalone JavaScript module with matching types.
 The IR also drives the reference interpreter, [native exploration](docs/exploration.md) and [TLA+ generation for TLC](docs/tlc.md).
 
 The Fennel compiler produces Lua and the generated step has no solver dependency.
@@ -127,8 +128,17 @@ The [standalone commands](portable/README.md#python-alone) run without Lua, Fenn
 
 The [elaboration](docs/elaboration.md) and [expression rules](docs/semantics.md) describe what Fennel and Hy share and where their checks differ.
 The optional [TypeScript counter](portable/typescript/README.md) produces a standalone JavaScript module and the same portable IR as the Fennel and Hy counters.
-With uv installed, run `nix develop .#typescript -c make typescript` to compare the exports, replay the handwritten cases and all 168 reachable counter queries, and check the TypeScript export with TLC.
+With uv installed, run `nix develop .#typescript -c make typescript-check CASE=counter` for the 16 handwritten cases and all 168 reachable counter queries.
+Run `nix develop .#typescript -c make typescript-models` for the counter's TLC checks.
 The [preservation contract](docs/preservation.md) separates the finite results from the Lean proofs.
+
+## M7 · TypeScript conformance and policy verification
+
+The [turn declaration](portable/machines/turn.ts) supplies both the policy called by a [typed Node application](portable/typescript/consumer.cts) and the models for Quint and TLC.
+Run `nix develop .#typescript -c make typescript-check` for solver-free replay of clear, probe, counter and turn.
+Lua, Python and JavaScript agree on all 2,279 turn queries in the [finite domain](docs/preservation.md#what-carries-over-to-turn).
+Run `nix develop .#typescript -c make turn-correspondence` to compare the turn models with the native relation.
+Use `nix develop .#typescript -c make typescript` to include the [isolated consumer](portable/typescript/README.md#run-the-application) and both model checks.
 
 ## Origin and scope
 
@@ -140,7 +150,7 @@ No fen checkout is required.
 
 The adapters assume trusted finite domains and arithmetic within backend limits.
 The default Lua backend wraps integer overflow while the portable adapters check signed 64-bit arithmetic.
-TypeScript support is experimental and limited to the counter fragment, with `bigint` arguments and well-formed Unicode strings.
+The experimental TypeScript reader accepts a [restricted declaration syntax](portable/typescript/README.md#what-is-captured) with `bigint` arguments and well-formed Unicode strings.
 See [Unsupported](docs/machine-language.md#unsupported) for language limits and [TLC measurements](docs/tlc.md#measurements) for explicit search limits.
 Use trusted machine sources and domain files.
 

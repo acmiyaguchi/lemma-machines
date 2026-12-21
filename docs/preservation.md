@@ -1,7 +1,7 @@
 # Semantic preservation
 
 [Milestone 6](https://github.com/acmiyaguchi/lemma-machines/issues/29) asks which guarantees about a model apply to a policy running in an application.
-For the capped counter, a state invariant transfers over the checked inputs if the application starts at a corresponding root, each call follows the same labeled transition and the predicate means the same thing on both states.
+For the capped counter and turn policy, a state invariant transfers over the checked inputs if the application starts at a corresponding root, each call follows the same labeled transition and the predicate means the same thing on both states.
 Induct on the number of accepted calls.
 The initial state satisfies the predicate, every accepted call stays in the relation and a disabled call leaves caller data unchanged.
 The argument assumes that the application uses the returned state without intervening edits and satisfies the [arithmetic and record assumptions](semantics.md#sufficient-conditions-for-agreement).
@@ -76,6 +76,9 @@ A shared front-end mistake can survive every comparison, so keep the independent
 ```sh
 nix develop -c make check
 nix develop -c make portable
+nix develop .#typescript -c make typescript-check CASE=turn
+nix develop .#typescript -c make turn-correspondence
+nix develop .#typescript -c make typescript-consumer
 nix develop .#typescript -c make typescript
 VALIDATE=1 nix develop -c make explore
 VALIDATE=1 nix develop -c make explore MACHINE=spec/machines/turn
@@ -105,17 +108,17 @@ The validator reports the wrong field even though counting at one is legal.
 
 ### Finite model evidence
 
-The [correspondence driver](../scripts/machines/correspondence.fnl) specializes the comparison to limits 1 through 3, adds 0 through 4, reset and stops with absent or manual reason.
+By default the [correspondence driver](../scripts/machines/correspondence.fnl) checks the counter with limits 1 through 3, adds 0 through 4, reset and stops with absent or manual reason.
 The native search must finish and reject overlaps.
 Compare all roots and all eight inputs from every reachable state, including disabled ones.
 Equality at every root and closure under the same labeled successors rule out both missing and extra reachable edges.
 
-* Quint runs 172 deterministic assertions over the generated pure definitions.
+* The [Quint comparison](../scripts/lib/quint-relation.fnl) runs 172 deterministic assertions over the generated pure definitions.
   One checks the parameter and input sets, three check initialization and 168 check acceptance, guard membership and count, selected name and every accepted successor.
-  Disabled inputs have zero enabled guards and action label `none`.
+  Disabled inputs have zero enabled guards, action label `none` and the original state as the pure successor function's fallback.
   This covers the pure relation and excludes the nondeterministic driver, bookkeeping variable and terminal stutter.
   Sampling or bounded simulation alone would give partial coverage.
-* TLC explores the generated Init and Next with the state-only VIEW removed so parallel inputs remain distinguishable.
+* The [TLC comparison](../scripts/lib/tlc-relation.fnl) explores the generated Init and Next with the state-only VIEW removed so parallel inputs remain distinguishable.
   The observer records the first true guard name and TLC checks determinism.
   The filled DOT nodes give roots and the destination choice identifies each edge's input by position in the domain.
   Project away the previous choice and label, retain actual self-loops and compare sets in both directions.
@@ -127,18 +130,79 @@ The baseline has three roots and 51 accepted edges.
 Separate temporary Next edits remove the exact-limit add at limit one and admit a zero add there.
 Each run must succeed in TLC and yield exactly the specified difference.
 A compile failure, unmatched edit or surviving mutant fails the command.
+
 ### What carries over to turn
 
-The [turn domain](../spec/machines/turn/domain.fnl) uses limits 1–3, tool choice absent, none or auto, remaining budget 0–3 and refusals 0–2.
-The same Lua validator covers the full 53-state relation above.
-The [Hy turn declaration](../portable/machines/turn.hy) matches the Fennel export and six handwritten observations agree across both portable runtimes.
-The generated Fennel model passes simulation, induction and a 12-step bounded check.
-The steering mutation retains an earlier refusal but still passes every generated invariant.
-The [steering contract](steering-contract.md) and independent fixtures reject it.
-That distinction matters whenever the desired policy is stronger than the stated invariants.
+The [TypeScript](../portable/machines/turn.ts), [Fennel](../spec/machines/turn/machine.fnl) and [Hy](../portable/machines/turn.hy) declarations give identical canonical v1 trees after removing only source locations.
+Ten [handwritten turn observations](../portable/observations.py) test decisions including a steering reset after a prior refusal, an aborted reply with calls and a provider error.
+These expectations are independent of the reachable queries.
 
-The exhaustively compared Quint and TLC relations, TypeScript capture, JavaScript replay and Lean counter theorem are specific to the counter.
-Repeating the model correspondence check for turn would require its domain assertions, observation decoder and negative controls.
+#### Domain and executable behavior
+
+Run `nix develop .#typescript -c make typescript-check CASE=turn` without a solver.
+The [turn domain](../spec/machines/turn/domain.fnl) uses limits 1–3 and tool choice absent, `"none"` or `"auto"`.
+State fields range over six phases, remaining budget 0–3, both disabled flags, refusals 0–2, an optional cap flag and an optional error string drawn from `"probe"` and the machine's error literals.
+There are 40 replies from five stop values, two call flags, two steering flags and error absent or `"probe"`.
+Two `polled` choices and one `settled` choice give 43 inputs.
+
+The [bridge](../portable/bridge.fnl) runs the interpreter on the TypeScript export and compares it with compiled Fennel at all nine initializations and every reachable query.
+Absent and `"auto"` yield equal states at each limit, so there are six distinct roots.
+The [coverage check](../portable/ts_coverage.py) independently enumerates the parameter and input sets and requires every input exactly once at each reached state.
+Two controls replace a parameter tuple or a disabled query with a duplicate that yields the same result.
+Both must fail even though all totals stay the same.
+Checked Lua, Python and JavaScript agree with the native result on all 2,288 observations, including 1,935 disabled inputs and 344 accepted transitions.
+The [JavaScript driver](../portable/typescript/replay.cjs) receives declarations and queries without expected outcomes.
+It freezes the caller's records, probes `enabled` independently and checks both step APIs for fresh results or matching failures.
+
+Changing only JavaScript to lose the second refusal produces the first mismatch at `post.refusals` on event 1,625.
+Initialize with limit two and tool choice `"none"`, send a `"length"` reply with calls, no error and no steering, then settle.
+Repeat the same reply.
+The expected count is two and the faulty runtime returns one.
+The [report](../portable/ts_replay.py) reconstructs the shortest discovered prefix, failing input and first difference.
+
+The independent [steering contract](steering-contract.md) applies to 80 JavaScript transitions, including 20 with a prior refusal.
+It finds no violations on the original and exactly 20 at `post.refusals` when the TypeScript helper keeps earlier refusals.
+TLC still finds all seven state invariants satisfied on the mutant's 53 reachable states.
+The larger [steering exploration](steering-contract.md#evidence) also includes limit seven and has its own 5,547 queries, 200 applicable cases and 60 witnesses.
+
+#### Model correspondence
+
+Run `nix develop .#typescript -c make turn-correspondence` separately.
+Three local runs on Apple silicon took 7.3, 8.4 and 22.9 seconds from starting the correspondence driver through both model controls.
+These times exclude source capture and the separate invariant check on the steering mutant.
+The driver generates temporary models from the checked TypeScript export and constructs the native domain separately from the Fennel declaration.
+
+* Quint checks the parameter and input sets, nine initializations and 53 groups of 43 queries.
+  These 63 tests compare acceptance, every guard, the count, the first action and all successor fields, including the disabled fallback.
+  They exercise the pure definitions and exclude driver stuttering.
+* TLC checks the parameter tuples and input tags and fields at each native index before graph comparison.
+  The observer compares `(parameter choice, state)` roots and `(pre, input choice, selected action, post)` edges in both directions.
+  Projecting away the source node's old choice and label preserves parallel inputs and genuine self-loops.
+  All nine initializations and 344 accepted edges match.
+  No disabled input contributes an edge.
+
+Both temporary `Next` edits start at limit one with absent tool choice.
+Removing choice 6, a `"stop"` reply with no calls, steering or error, must lose exactly its `reply-poll` edge.
+Admitting choice 43, `settled`, must add exactly one self-loop with label `none`.
+Each control replays the initialization and input against the interpreter.
+The driver requires successful tool exits within 300 seconds per invocation, the exact Quint test count, an empty TLC queue and DOT node and edge totals consistent with TLC's report.
+The comparison trusts the domain builder, literal encoding, observer instrumentation, DOT decoder, TLC fingerprints, Quint evaluator and the common IR.
+
+#### Application guarantee
+
+The [external application](../portable/typescript/consumer.cts) type-checks against a generated declaration file and runs on Node with only the built policy.
+For callers following the assumptions above, relation equality and the finite invariant checks support deterministic dispatch and the following [state properties](../spec/machines/turn/machine.fnl).
+
+* Budget is nonnegative and every request has positive budget.
+* Refusals lie between zero and two, with fewer than two at a request.
+  The refusal phase requires disabled tools and a positive refusal count.
+* An error is present exactly in the failed phase.
+  A cap flag can be present only on failure.
+
+The steering conclusion depends on the independent transition check.
+Separate Fennel model runs check simulation, induction and 12-step bounded safety.
+The evidence does not verify the host compilers, model emitters, application I/O, ordering of external effects or behavior outside the domain.
+The Lean counter result below is specific to the counter.
 
 ### Mechanized proofs
 

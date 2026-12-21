@@ -64,6 +64,10 @@ The original machine never reaches such a state, and without the cutoff the expl
 | Original machine | 5547 | 200 | 60 | 0 |
 | Steering mutant (`survives` row of [`mutants.tsv`](../spec/machines/turn/mutants.tsv)) | | | | 60, all at `post.refusals` |
 
+The [JavaScript comparison](preservation.md#what-carries-over-to-turn) runs this same contract over a smaller domain with limits 1–3.
+Use `nix develop .#typescript -c make typescript-check CASE=turn` to check 2,279 observed queries, 80 applicable transitions and 20 witnesses.
+The original has zero violations and the edited TypeScript source has 20 at `post.refusals`.
+
 A typical witness disables tools, refuses one call and continues the request.
 The next steered stop reply then runs:
 

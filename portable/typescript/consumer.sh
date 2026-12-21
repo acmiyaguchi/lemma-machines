@@ -1,0 +1,29 @@
+#!/bin/sh
+# Compile outside the checkout and run with just the two CommonJS files.
+set -eu
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+node=$(command -v node)
+mkdir "$work/build" "$work/run"
+(cd portable && uv run --locked python ts_machine.py build machines/turn.ts "$work/build")
+cp portable/typescript/consumer.cts "$work/build/"
+cd "$work/build"
+set -- --strict --target es2022 --module node16 --lib es2022 --pretty false
+tsc "$@" consumer.cts
+cat > invalid.cts <<'EOF'
+import { initial, step } from "./turn.cjs";
+step(initial(2n), { type: "reply", stop: "stop", "calls?": false });
+EOF
+if tsc "$@" --noEmit invalid.cts >diagnostic 2>&1; then
+  echo "TypeScript accepted a reply without steered?" >&2
+  exit 1
+fi
+grep -F 'error TS2345' diagnostic >/dev/null && grep -F 'steered?' diagnostic >/dev/null || {
+  cat diagnostic >&2
+  exit 1
+}
+echo "TypeScript rejected the incomplete reply"
+cp turn.cjs consumer.cjs ../run/
+cd ../run
+env -i "$node" consumer.cjs
+echo "Standalone Node consumer passed refusal, steering, termination and malformed input checks"

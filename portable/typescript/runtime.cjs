@@ -1,4 +1,4 @@
-// Compile the counter fragment of checked v1 IR to JavaScript closures.
+// Compile checked v1 expressions and dispatch to JavaScript closures.
 // This file and the normalized data form a standalone CommonJS module.
 "use strict";
 
@@ -69,6 +69,17 @@ function compile(m) {
       case "or": return env => args.some(f => f(env));
       case "not": return env => !a(env);
       case "some?": return env => a(env) !== undefined;
+      case "default": return env => {
+        const value = a(env);
+        const fallback = b(env);
+        return value === undefined ? fallback : value;
+      };
+      case "if": return env => {
+        for (let i = 0; i < args.length - 1; i += 2) {
+          if (args[i](env)) return args[i + 1](env);
+        }
+        return args.at(-1)(env);
+      };
       case "=": return env => a(env) === b(env);
       case "not=": return env => a(env) !== b(env);
       case "<": return env => a(env) < b(env);
@@ -88,7 +99,8 @@ function compile(m) {
       const result = [];
       for (const { name } of m.state) {
         const assign = assignments.get(name);
-        const value = assign ? assign(env) : env.state?.[name];
+        const value = assign ? assign(env)
+          : env.state && Object.hasOwn(env.state, name) ? env.state[name] : undefined;
         if (value !== undefined) result.push([name, value]);
       }
       return Object.fromEntries(result);
