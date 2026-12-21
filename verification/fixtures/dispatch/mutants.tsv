@@ -1,0 +1,4 @@
+# from<TAB>to<TAB>expect<TAB>description
+(> total 7)	(> total 9)	inv_spent_in_range	the budget is too large
+(when (and (at state.busy i) (at input.done i)) (emit :stopped {:worker i}))	(when (at input.done i) (emit :stopped {:worker i}))	prop_each_finished_worker_is_reported	an idle worker is reported as stopped
+(emit :start {:worker slot})	(when (= slot 1) (emit :start {:worker slot}))	prop_a_start_fills_one_slot	the second worker is never told to start

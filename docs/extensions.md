@@ -40,6 +40,9 @@ Records are not included.
 Chord reads one attribute of many peers at a time, which one array per attribute already expresses.
 Reconsider them for an example that passes whole records around.
 
+`*` with a constant, `min`, `max`, `count` and `first` also rewrite to existing expressions.
+Conditional outputs needed one addition to the core, because a condition on an emission cannot be written as a fixed list.
+
 ### Checking the rewrites
 
 The interpreter and the emitters share the elaborator, so they can agree on a wrong rewrite.

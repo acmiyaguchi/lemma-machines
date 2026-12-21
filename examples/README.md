@@ -6,6 +6,8 @@ Run `nix develop -c make examples EXAMPLE=turn` to check the steering rule on co
 The [job runner](job-runner/machine.fnl) is a larger policy with bounded retries, leases and a circuit breaker.
 Check its model with `nix develop -c make models MACHINES=examples/job-runner`.
 
+The [batch run](batch/README.md) checks a shipped policy together with the runtime that calls it.
+
 ## Five offline search examples
 
 Run from the repository root with Nix flakes enabled.

@@ -123,7 +123,7 @@ The test asserts the message for both the standalone elaborator and `require`.
 | --- | --- |
 | `stop` sets `:mode :paused` | `examples/counter/machine.fnl:28: field mode expects (enum :counting :stopped), got "paused"` |
 | `reset` tests `(= state.mode :stoped)` | `examples/counter/machine.fnl:29: "stoped" is not one of (enum :counting :stopped)` |
-| `room` uses `(* limit count)` | `examples/counter/machine.fnl:19: operation * is not allowed in a machine expression` |
+| `room` uses `(/ limit count)` | `examples/counter/machine.fnl:19: operation / is not allowed in a machine expression` |
 | `init` omits `:limit` | `examples/counter/machine.fnl:17: init must set field limit` |
 
 Through `require`, Fennel wraps the diagnostic with the position of the `defmachine` form, for example `examples/counter/machine.fnl:9:0: Compile error: examples/counter/machine.fnl:28: field mode expects ...`.
@@ -182,7 +182,7 @@ Statements may appear in any order, with one exception: a helper may call only h
 | `output` | `(output :kind {:field type ...})` | Optional. One per kind of [output](#outputs), with the same field rules as `input`. |
 | `invariant` | `(invariant name expr)` | Optional. A `bool` expression over `state` and helpers. |
 | `const` | `(const name value)` | Optional. An `int` or `bool` known while compiling. See [fixed ranges](#fixed-ranges). |
-| `for` | `(for [i low high ...] statement ...)` | Optional. Repeats `input`, `action`, `on` and `invariant` statements. |
+| `for` | `(for [i low high ...] statement ...)` | Optional. Repeats `input`, `output`, `action`, `on` and `invariant` statements. |
 
 Helper, action and invariant names share one namespace and must be unique.
 Parameters and state fields are separate namespaces.
@@ -247,7 +247,7 @@ Several ranges nest from left to right, and a final `:when` keeps the combinatio
 | As an operand of `and` or `or` | One operand per element, or none for an empty range |
 | Anywhere else an expression may appear | An [array](#arrays) with one element per combination |
 
-Input kinds, action names and invariant names may be written as a sequence.
+Input and output kinds, action names and invariant names may be written as a sequence.
 Its strings and constant integers are joined with hyphens.
 
 ```fennel
@@ -265,9 +265,10 @@ The elaborator removes every constant and `for`, so the IR and all backends see 
 
 ### Arrays
 
-`(array 3 int)` declares a state field with three elements, numbered from 1.
+`(array 3 int)` declares a field with three elements, numbered from 1.
 The size is a positive constant and the element type is any type, including another array.
-Arrays are allowed only in `state`.
+Arrays are allowed in `state`, inputs, outputs and helper parameters.
+A helper returns one scalar, and `init` parameters are scalars.
 
 | Form | Meaning |
 | --- | --- |
@@ -276,6 +277,8 @@ Arrays are allowed only in `state`.
 | `(at array index fallback)` | The element at any index, or `fallback` outside the range |
 | `(put array index value)` | A copy with one element replaced. A computed index outside the range changes nothing. |
 | `(= a b)`, `(not= a b)` | Comparison of every element of two arrays with the same size |
+| `(count array)` | How many elements of a `bool` array are true |
+| `(first [i 1 3] condition fallback)` | The first index whose condition holds, or `fallback`. The range may end with `:when`. |
 
 A single value given to an array field or element fills it, so `{:mail 0}` clears every mailbox.
 `at`, `put` and `for` are reserved in expressions, so a helper with one of these names cannot be called.
@@ -286,6 +289,7 @@ Callers, traces, fixtures and models use these names.
 A declaration whose expanded names collide is rejected.
 An update writes only the elements that `put` could change.
 A computed `at` becomes a call to a generated helper such as `at-3`, which counts as a helper in the shared namespace.
+Arrays longer than 50 elements are read in blocks, and the [tests](../hosts/fennel/tests/array_test.fnl) compile one with 500.
 
 There are no record values.
 Use one array per attribute, as [Chord](../examples/chord/corrected.fnl) does for its peers.
@@ -322,6 +326,8 @@ Guards, updates, `requires`, helper bodies and invariants use the same closed se
 | `(= a b)`, `(not= a b)` | two operands of related types |
 | `(< a b)`, `(<= a b)`, `(> a b)`, `(>= a b)` | two `int` operands |
 | `(+ a b)`, `(- a b)` | exactly two `int` operands |
+| `(* a b)` | two `int` operands, at least one of them [constant](#fixed-ranges) |
+| `(min a b ...)`, `(max a b ...)` | two or more `int` operands |
 | `(if c1 v1 c2 v2 ... else)` | conditions with values and a mandatory final else |
 | `(default opt value)` | the option's payload, or `value` when absent |
 | `(some? opt)` | whether the option is present |
@@ -330,7 +336,7 @@ Guards, updates, `requires`, helper bodies and invariants use the same closed se
 | `(for [i low high ...] value)` | an [array](#arrays), or operands of an enclosing `and` or `or` |
 | `(at array index fallback)`, `(put array index value)` | an array element and an updated array |
 
-Anything else is rejected, including `fn`, `do`, `set`, `tset`, `.`, `*`, `/`, `%`, unary `-`, table and sequence expressions, global functions and calls to other macros.
+Anything else is rejected, including `fn`, `do`, `set`, `tset`, `.`, `/`, `%`, unary `-`, table and sequence expressions, global functions and calls to other macros.
 Validation happens before expansion, so a nested macro never runs.
 The input tag is not readable: `input.type` is rejected because `type` is not a declared field.
 
@@ -340,9 +346,10 @@ Each `let` name stands for its definition and may be used by later definitions i
 A later definition may reuse a name, which hides the earlier one, a parameter or an outer `let`.
 A definition keeps the scope in which it was written, so hiding a name does not change earlier definitions.
 
-A definition is evaluated each time its name is used.
-Expressions have no effects, so this matters only for failures.
-A definition that would overflow fails only on a path that uses it, and an unused definition never fails.
+A definition used more than once is computed once per guard or step.
+Expressions have no effects, so this matters only for cost and for overflow.
+The checked macro computes a definition when it is first needed, so one that would overflow fails only on a path that uses it.
+The native macro computes it up front and does not check for overflow.
 Every definition is still type-checked.
 Destructuring is not supported.
 
@@ -443,7 +450,15 @@ A machine may declare the requests its host should perform and emit them from ac
 
 `(emit :kind {record})` names a declared kind and sets its fields.
 Every non-option field is required, and the record may be omitted when nothing needs to be set.
-Each action emits a fixed list in textual order, which may be empty or repeat a kind.
+Each action emits its list in textual order, which may be empty or repeat a kind.
+`when` makes emissions conditional and `for` repeats them, and the two may nest.
+
+```fennel
+(action free :free true {:busy false}
+  (for [i 1 n]
+    (when (at state.busy i) (emit :stopped {:worker i}))))
+```
+
 Fields are evaluated against the pre-state and input, like an update.
 
 When a machine declares any output, `step` returns the successor and then a fresh list of outputs.
@@ -544,12 +559,12 @@ So an integer field needs an invariant that bounds it, as `count-in-range` does 
 
 These are not part of the language today:
 
-- multiplication, division, modulo, unary minus, bit operations and string operations other than equality;
+- multiplication of two non-constant values, division, modulo, unary minus, bit operations and string operations other than equality;
 - ordering comparisons on strings, enums, booleans or options;
-- records, sequences, maps, sets or nested options as values, and arrays outside `state`;
+- records, sequences, maps, sets or nested options as values, and arrays as `init` parameters or helper results;
 - recursion, loops over anything but [fixed ranges](#fixed-ranges), and higher-order functions;
 - reading the input tag in a guard, or reading another input kind's fields;
-- effects, conditional or variable-length outputs, nondeterministic choice or composition of machines;
+- effects, nondeterministic choice or composition of machines;
 - run-time checks of invariants;
 - names that do not translate to Quint (after `-` becomes `_`, `?` becomes `_p` and `!` becomes `_x`, a name must be a letter followed by letters, digits and `_`), two names that translate to the same Quint name, and strings containing `"`, `\` or a newline in the model.
 
@@ -700,6 +715,31 @@ A counterexample, missing requested tool, unsupported model, timeout or other to
 The [external test](../verification/package/verifier-test.sh) replaces `n ≤ limit` with `n < limit` and requires a counterexample in all three checks.
 Run `make check-package` for the solver-free consumer and `make check-package-models` for the solver exercise.
 The model results apply to the stated domain and leave compiler correctness and application behavior unverified.
+
+### Checking without a solver
+
+`make install-verifier` also installs `lemma-check`, which needs only Fennel.
+
+```sh
+lemma-check system.fnl domain.fnl --properties verify.fnl --refines refine.fnl
+```
+
+It explores every state reachable within the domain.
+In each one it checks the invariants, that no input enables two actions, and that the compiled Lua agrees with the reference interpreter.
+`--properties` checks a [companion](verification-grammar.md), including eventual behavior.
+`--refines` checks that each step of this machine is also a step of the machine you ship.
+Its file is a trusted Fennel table.
+
+| Key | Meaning |
+| --- | --- |
+| `:policy` | Path of the shipped machine, relative to this file |
+| `:state` | Function from a state to the policy's state |
+| `:call` | Function from the input and the states before and after to the policy's input, or `nil` if the policy is not called |
+| `:initial` | Optional function from the parameters to the policy's parameters |
+| `:outputs` | Optional function from the outputs to the policy's outputs |
+
+The [batch example](../examples/batch/README.md) uses all three checks.
+A pass covers the given domain only.
 
 ## Fixtures
 

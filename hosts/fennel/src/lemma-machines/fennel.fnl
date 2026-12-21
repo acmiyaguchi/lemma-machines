@@ -6,7 +6,12 @@
 ;; The caller supplies AST builders, so the same emitter serves the macro
 ;; (whose builders mint gensyms for every local it binds) and standalone
 ;; tooling:
-;;   {: sym : list : sequence :name (fn [base] symbol)}
+;;   {: sym : list : sequence :name (fn [base] symbol) : lazy}
+;;
+;; A value the source names with let is one node used in several places. It is
+;; computed once per guard or step. With lazy it is computed on first use, so
+;; an overflow in a value nobody needs is not reported. Otherwise it is
+;; computed first, since native operations on valid data cannot fail.
 ;;
 ;; Generated code reads one snapshot: every successor field is computed from
 ;; the unchanged pre-state, fields an action does not mention are copied, and
@@ -14,7 +19,12 @@
 ;; A machine that declares outputs also returns the list its action emits,
 ;; computed from that same snapshot before anything is returned.
 
+(local ir (require :lemma-machines.ir))
 (local M {})
+
+;; Lua allows 200 locals and about 250 registers per function. Beyond this
+;; many values, generated code keeps them in a table instead.
+(local MANY 40)
 
 (fn M.module [m b]
   (let [{: sym : list : sequence} b
@@ -22,8 +32,11 @@
         input (b.name :input)
         default (b.name :default)
         helpers {}
-        dot (sym ".")]
-    (fn expr [e vars]
+        dot (sym ".")
+        lazy (b.name :lazy)]
+    (var bound {})
+    (var expr nil)
+    (fn compute [e vars]
       (case e.op
         :lit e.value
         :none (sym :nil)
@@ -38,34 +51,121 @@
                     (table.unpack (icollect [_ a (ipairs e.args)] (expr a vars))))
         op (list (sym op)
                  (table.unpack (icollect [_ a (ipairs e.args)] (expr a vars))))))
+    (set expr (fn [e vars]
+                (case (. bound e)
+                  use (use)
+                  _ (compute e vars))))
+
+    (fn sharing [roots vars build]
+      "build's form, inside bindings for the nodes `roots` use repeatedly."
+      (let [order (ir.shared roots)
+            outer bound]
+        (if (= 0 (length order)) (build)
+            (let [many (> (length order) MANY)
+                  slots (b.name :shared)
+                  bindings (if many [slots {}] [])
+                  body [(sym :let)]]
+              (set bound {})
+              (local fills [])
+              (each [k e (ipairs order)]
+                (let [value (compute e vars)
+                      value (if b.lazy (list lazy (list (sym :fn) (sequence) value)) value)
+                      place (if many (list dot slots k) (b.name :shared))]
+                  (if many
+                      (table.insert fills (list (sym :do) (list (sym :tset) slots k value)))
+                      (do (table.insert bindings place)
+                          (table.insert bindings value)))
+                  (tset bound e #(if b.lazy (list place) many (list dot slots k) place))))
+              (table.insert body (sequence (table.unpack bindings)))
+              (each [_ f (ipairs fills)] (table.insert body f))
+              (table.insert body (build))
+              (set bound outer)
+              (list (table.unpack body))))))
+
+    (fn record [fields value]
+      "A fresh table with value(field) for each {: name : leaf}."
+      (let [out {}
+            hard (icollect [_ f (ipairs fields)] (when (not f.leaf) f))]
+        (if (<= (length hard) MANY)
+            (do (each [_ f (ipairs fields)] (tset out f.name (value f)))
+                out)
+            (let [t (b.name :record)
+                  body [(sym :let) (sequence t out)]]
+              (each [_ f (ipairs fields)]
+                (if f.leaf (tset out f.name (value f))
+                    (table.insert body (list (sym :do)
+                                             (list (sym :tset) t f.name (value f))))))
+              (table.insert body t)
+              (list (table.unpack body))))))
+
+    (fn leaf? [e] (not (or e.args e.arg)))
+
+    ;; A guard that shares values is a function in this table, because a let
+    ;; inside a long conditional chain would nest too deeply for Lua.
+    (local guards (b.name :guards))
+    (local guard-functions [])
+    (each [_ a (ipairs m.actions)]
+      (when (< 0 (length (ir.shared [a.guard])))
+        (table.insert guard-functions a)
+        (tset guard-functions a (length guard-functions))))
 
     (fn guard [a]
       (list (sym :and) (list (sym "=") (list dot input :type) a.input)
-            (expr a.guard {})))
+            (case (. guard-functions a)
+              k (list (list dot guards k) state input)
+              _ (expr a.guard {}))))
 
     (fn successor [a]
-      (let [given (collect [_ f (ipairs a.update)] f.field f.value)
-            out {}]
-        (each [_ f (ipairs m.state)]
-          (tset out f.name
-                (case (. given f.name)
-                  v (expr v {})
-                  _ (list dot state f.name))))
-        out))
+      (let [given (collect [_ f (ipairs a.update)] f.field f.value)]
+        (record (icollect [_ f (ipairs m.state)]
+                  (let [v (. given f.name)] {:name f.name :value v :leaf (or (not v) (leaf? v))}))
+                #(if $1.value (expr $1.value {}) (list dot state $1.name)))))
 
     (fn emitted [a]
-      (sequence (table.unpack
-                 (icollect [_ e (ipairs a.emit)]
-                   (let [out {:type e.kind}]
-                     (each [_ f (ipairs e.fields)]
-                       (when (not= f.value.op :none)
-                         (tset out f.field (expr f.value {}))))
-                     out)))))
+      (fn output [e]
+        (let [out {:type e.kind}]
+          (each [_ f (ipairs e.fields)]
+            (when (not= f.value.op :none)
+              (tset out f.field (expr f.value {}))))
+          out))
+      (if (accumulate [fixed true _ e (ipairs a.emit)] (and fixed (not e.when)))
+          (sequence (table.unpack (icollect [_ e (ipairs a.emit)] (output e))))
+          (let [out (b.name :outputs)
+                body [(sym :let) (sequence out (sequence))]]
+            (each [_ e (ipairs a.emit)]
+              (let [add (list (sym :table.insert) out (output e))]
+                (table.insert body (list (sym :do)
+                                         (if e.when (list (sym :when) (expr e.when {}) add) add)))))
+            (table.insert body out)
+            (list (table.unpack body)))))
+
+    (fn result [a]
+      "The successor, action name and any outputs, from one snapshot."
+      (let [roots (icollect [_ f (ipairs a.update)] f.value)]
+        (each [_ e (ipairs (or a.emit []))]
+          (when e.when (table.insert roots e.when))
+          (each [_ f (ipairs e.fields)] (table.insert roots f.value)))
+        (sharing roots {}
+          #(if m.outputs
+               (list (sym :values) (successor a) a.name (emitted a))
+               (list (sym :values) (successor a) a.name)))))
 
     (let [bindings [default
                     (list (sym :fn) (sequence (sym :v) (sym :d))
                           (list (sym :if) (list (sym "=") (sym :v) (sym :nil))
                                 (sym :d) (sym :v)))]]
+      (when b.lazy
+        (let [f (b.name :f) done (b.name :done) value (b.name :value)]
+          (table.insert bindings lazy)
+          (table.insert bindings
+                        (list (sym :fn) (sequence f)
+                              (list (sym :var) done false)
+                              (list (sym :var) value (sym :nil))
+                              (list (sym :fn) (sequence)
+                                    (list (sym :when) (list (sym :not) done)
+                                          (list (sym :set) value (list f))
+                                          (list (sym :set) done true))
+                                    value)))))
       (each [_ h (ipairs m.helpers)]
         (let [hs (b.name h.name)
               params (collect [_ p (ipairs h.params)] p.name (b.name p.name))]
@@ -74,20 +174,29 @@
                         (list (sym :fn)
                               (sequence (table.unpack (icollect [_ p (ipairs h.params)]
                                                         (. params p.name))))
-                              (expr h.body params)))
+                              (sharing [h.body] params #(expr h.body params))))
           (tset helpers h.name hs)))
+      (when (< 0 (length guard-functions))
+        (table.insert bindings guards)
+        (table.insert bindings
+                      (sequence (table.unpack
+                                 (icollect [_ a (ipairs guard-functions)]
+                                   (list (sym :fn) (sequence state input)
+                                         (sharing [a.guard] {} #(expr a.guard {}))))))))
       (let [params (collect [_ p (ipairs m.params)] p.name (b.name p.name))
             init-body [(sym :fn)
                        (sequence (table.unpack (icollect [_ p (ipairs m.params)]
-                                                 (. params p.name))))]
-            record {}]
+                                                 (. params p.name))))]]
         (each [i r (ipairs m.init.requires)]
           (table.insert init-body
-                        (list (sym :assert) (expr r params)
+                        (list (sym :assert) (sharing [r] params #(expr r params))
                               (.. m.name ": init requirement " i " failed"))))
-        (each [_ f (ipairs m.init.fields)]
-          (tset record f.field (expr f.value params)))
-        (table.insert init-body record)
+        (table.insert init-body
+                      (sharing (icollect [_ f (ipairs m.init.fields)] f.value) params
+                        (fn []
+                          (record (icollect [_ f (ipairs m.init.fields)]
+                                    {:name f.field :value f.value :leaf (leaf? f.value)})
+                                  #(expr $1.value params)))))
         (let [initial (b.name :initial)
               step (b.name :step)
               enabled (b.name :enabled)
@@ -95,10 +204,7 @@
               dispatch [(sym :if)]]
           (each [_ a (ipairs m.actions)]
             (table.insert dispatch (guard a))
-            (table.insert dispatch
-                          (if m.outputs
-                              (list (sym :values) (successor a) a.name (emitted a))
-                              (list (sym :values) (successor a) a.name))))
+            (table.insert dispatch (result a)))
           (table.insert dispatch
                         (list (sym :error)
                               (list (sym "..")

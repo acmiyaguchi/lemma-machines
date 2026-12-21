@@ -46,7 +46,7 @@
         add (gensym :add)
         sub (gensym :sub)
         body (emit.module m {:sym #(case $1 "+" add "-" sub _ (sym $1))
-                             : list : sequence :name gensym})
+                             : list : sequence :name gensym :lazy true})
         params (icollect [_ p (ipairs m.params)] (. (field-table [p]) p.name))
         names (icollect [_ p (ipairs m.params)] p.name)
         inputs (collect [_ i (ipairs m.inputs)] i.kind (field-table i.fields))]

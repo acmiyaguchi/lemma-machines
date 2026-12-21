@@ -1,7 +1,9 @@
 ;; Finite safety refinement at completed calls. Direct validation compares all
 ;; decisions. Projection allows hidden steps and checks visible inclusion only.
 ;; A hidden step must emit nothing the output mapping keeps.
+(local fennel (require :fennel))
 (local interp (require :verification.reference.interpreter))
+(local runner (require :verification.fixtures.runner))
 (local domain (require :verification.domains.domain))
 (local explorer (require :verification.exploration.explorer))
 (local graph (require :verification.spec.graph))
@@ -69,6 +71,67 @@
                       (failure :successor v edge)
                       (not= shown (key (or matching.outputs [])))
                       (failure :outputs v edge))))))))
+    counts))
+
+(fn M.embed [system policy-src spec]
+  "Replay every root and edge of the finite graph `system` against a policy,
+   on both its compiled Lua and the reference interpreter. The policy alone may
+   have no finite graph, since only the system says how it is called."
+  (let [m (assert (interp.parse policy-src.text policy-src.filename))
+        h (interp.load m)
+        api (fennel.eval policy-src.text {:filename policy-src.filename})
+        counts {:roots (length system.roots) :visible 0 :hidden 0}
+        domain system.env.domain]
+    (assert (< 0 counts.roots) "refinement requires a nonempty root set")
+    (fn failure [message v ?edge]
+      (let [path []]
+        (var cursor (. system.nodes v :path))
+        (while cursor
+          (table.insert path 1 {:state cursor.state :choice cursor.choice})
+          (set cursor cursor.prev))
+        (when ?edge
+          (table.insert path {:state (. system.nodes ?edge.to :path :state) :choice ?edge.choice}))
+        (set counts.failure message)
+        (set counts.trace (explorer.replay system.src system.m domain path))))
+    (fn differs [want ok got]
+      (if (not ok) (.. "the policy raised: " (tostring got))
+          (let [(path x y) (runner.first-difference :state want got)]
+            (when path (.. path " is " (fennel.view x) " in the system and " (fennel.view y)
+                           " in the policy")))))
+    (each [_ v (ipairs system.roots) &until counts.failure]
+      (let [node (. system.nodes v :path)
+            params (. domain.params node.choice)
+            args (if spec.initial (spec.initial params) params)
+            want (spec.state node.state)]
+        (each [_ message (ipairs [(or (differs want (pcall interp.initial h args)) false)
+                                  (or (differs want (pcall api.initial (table.unpack args 1 (length m.params)))) false)])]
+          (when (and message (not counts.failure)) (failure (.. "initial " message) v)))))
+    (each [v node (ipairs system.nodes) &until counts.failure]
+      (each [_ edge (ipairs node.edges) &until counts.failure]
+        (let [before node.path.state
+              after (. system.nodes edge.to :path :state)
+              call (spec.call (. domain.inputs edge.choice) before after)
+              pre (spec.state before)
+              post (spec.state after)
+              emitted (or edge.outputs [])
+              shown (if spec.outputs (spec.outputs emitted) m.outputs emitted [])]
+          (if (= nil call)
+              (do (set counts.hidden (+ counts.hidden 1))
+                  (case (differs pre true post)
+                    message (failure (.. "a step without a call changes " message) v edge))
+                  (when (and (not counts.failure) (< 0 (length shown)))
+                    (failure "a step without a call emits policy outputs" v edge)))
+              (do (set counts.visible (+ counts.visible 1))
+                  (each [_ step (ipairs [#(interp.step h pre call) #(api.step-with-action pre call)])]
+                    (when (not counts.failure)
+                      (let [(ok got _ outputs) (pcall step)]
+                        (case (differs post ok got)
+                          message (failure (.. "after " call.type ", " message) v edge)
+                          _ (let [path (runner.first-difference :outputs shown (or outputs []))]
+                              (when path
+                                (failure (.. "after " call.type ", " path " differs") v edge)))))))
+                  (when (and (not counts.failure) (not= 1 (length (interp.enabled h pre call))))
+                    (failure (.. "overlapping policy actions for " call.type) v edge)))))))
     counts))
 
 M

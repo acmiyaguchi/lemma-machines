@@ -1,5 +1,6 @@
 ;; Canonical data interchange for trusted elaborator output. Never eval forms.
 (local fennel (require :fennel))
+(local ir (require :lemma-machines.ir))
 (local M {})
 
 ;; Percent escapes keep reader-specific string escape rules out of the format.
@@ -64,6 +65,7 @@
 
 (fn M.write [kind data]
   (assert (or (= kind :ir) (= kind :trace)) "unknown format")
+  (ir.assert-printable data)
   (.. "(lemma-" kind " " (version kind data) " " (encode data {}) ")"))
 
 (fn M.read [kind text]

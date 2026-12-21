@@ -5,8 +5,7 @@
 (local absent {})
 
 (fn column [m d section f]
-  (let [spec (if (= section :state) (ir.state-bound d.state f.name)
-                 (. (or (. d section) {}) f.name))
+  (let [spec (ir.field-bound (. d section) f.name)
         optional (= f.type.kind :option)
         t (if optional f.type.of f.type)
         out (if optional [absent] [])

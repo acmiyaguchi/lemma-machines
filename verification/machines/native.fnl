@@ -1,0 +1,83 @@
+;; Check a trusted machine without Quint, TLC or Java:
+;;
+;;   native.fnl MACHINE.fnl DOMAIN.fnl [--properties FILE] [--refines FILE]
+;;
+;; Explores every reachable state of the finite domain. Each state must satisfy
+;; the invariants, each input must enable at most one action, and the compiled
+;; Lua must agree with the reference interpreter on every query.
+;; --properties checks a companion (docs/verification-grammar.md).
+;; --refines checks that every step is a step of another, shipped machine. Its
+;; FILE is a trusted Fennel table: :policy (a path beside it), :state (state ->
+;; policy state), :call (input, before, after -> policy input, or nil when the
+;; policy is not called), and optionally :initial (parameters -> policy
+;; parameters) and :outputs (outputs -> policy outputs).
+(local fennel (require :fennel))
+(local base (or (os.getenv :LEMMA_ROOT) "."))
+(set fennel.path (.. base "/hosts/fennel/src/?.fnl;" base "/?.fnl;" fennel.path))
+(set fennel.macro-path (.. base "/hosts/fennel/src/?.fnl;" fennel.macro-path))
+(local check (require :verification.spec.check))
+(local domain (require :verification.domains.domain))
+(local explorer (require :verification.exploration.explorer))
+(local interp (require :verification.reference.interpreter))
+(local refinement (require :verification.correspondence.refinement))
+(local runner (require :verification.fixtures.runner))
+
+(fn usage []
+  (io.stderr:write "usage: lemma-check MACHINE.fnl DOMAIN.fnl [--properties FILE] [--refines FILE]\n")
+  (os.exit 2))
+(fn source [filename]
+  (let [(ok text) (pcall runner.read-file filename)]
+    (when (not ok) (io.stderr:write "lemma-check: cannot read " filename "\n") (os.exit 2))
+    {: filename : text}))
+
+(var failed false)
+(fn report [ok ...]
+  (when (not ok) (set failed true))
+  (print (.. (if ok "PASS " "FAIL ") (string.format ...))))
+
+(fn explore [src bounds]
+  (let [m (assert (interp.parse src.text src.filename))
+        d (domain.build m bounds)
+        r (explorer.validate src m d)]
+    (report r.complete? "%s: %d reachable states, %d invariants%s" m.name r.states
+            (length m.invariants)
+            (if r.complete? "" (.. ", " r.failure (if r.name (.. " " r.name) ""))))
+    (when (and (not r.complete?) r.mismatch) (print (runner.view r.mismatch)))
+    (when (and (not r.complete?) r.path (not r.mismatch) (not= r.failure :limit))
+      (each [i node (ipairs r.path)]
+        (print (.. "  " (if (= i 1) "start" (fennel.view (. d.inputs node.choice) {:one-line? true}))
+                   " -> " (fennel.view node.state {:one-line? true})))))
+    r.complete?))
+
+(fn properties [src file]
+  (each [_ r (ipairs (check.run src (source file)))]
+    (let [why (if r.hit "counterexample" (< 0 (length r.missing)) "no admissible run"
+                  (< 0 (length r.vacuous)) "never triggered")]
+      (report (not why) "%s/%s: %d states%s" r.environment r.name r.states
+              (if why (.. ", " why) ""))
+      (when (and r.hit r.hit.trace) (print (.. "  " r.hit.trace))))))
+
+(fn refines [src bounds file]
+  (let [spec (fennel.dofile file)
+        dir (or (string.match file "^(.*/)[^/]*$") "")
+        policy (assert spec.policy "a refinement needs :policy")
+        path (if (string.match policy "^/") policy (.. dir policy))
+        r (refinement.embed (refinement.relation src bounds) (source path) spec)]
+    (report (not r.failure) "refines %s: %d calls, %d steps without a call%s" policy r.visible
+            r.hidden (if r.failure (.. ", " r.failure) ""))
+    (when r.trace (print (.. "  " r.trace)))))
+
+(let [[machine bounds] arg
+      options {}]
+  (when (or (not bounds) (string.match machine "^%-") (string.match bounds "^%-")) (usage))
+  (for [i 3 (length arg) 2]
+    (let [name (string.match (. arg i) "^%-%-(%a+)$")]
+      (when (or (not (. arg (+ i 1))) (not (or (= name :properties) (= name :refines)))) (usage))
+      (tset options name (. arg (+ i 1)))))
+  (let [src (source machine)
+        d (do (source bounds) (fennel.dofile bounds))]
+    ;; Later checks assume a complete, deterministic graph.
+    (when (explore src d)
+      (when options.properties (properties src options.properties))
+      (when options.refines (refines src d options.refines))))
+  (when failed (os.exit 1)))

@@ -73,6 +73,28 @@ case "$1" in
     echo '{:steps 0}' > invalid.fnl
     rejected "$verify" --generate-only ticks.fnl invalid.fnl
     expect "positive integer :steps"
+    # The native checker needs no solver, and finds its policy beside the mapping.
+    cp -r "$repo/examples/batch" batch
+    sed 's/\[1 2 3\]/[1 2]/g' "$repo/examples/batch/domain.fnl" > batch/domain.fnl
+    sed 's/(parameters {:n (range 1 3) :cap (range 1 3)})/(parameters {:n (range 1 2) :cap (range 1 2)})/' \
+      "$repo/examples/batch/verify.fnl" > batch/small.fnl
+    checker="$prefix/bin/lemma-check"
+    success env QUINT=missing-quint APALACHE=missing-apalache "$checker" batch/system.fnl batch/domain.fnl \
+      --properties batch/small.fnl --refines batch/refine.fnl
+    expect "10 invariants"
+    expect "PASS children-finish/reaching-commit-finishes"
+    expect "PASS refines policy.fnl"
+    sed 's/(< active state.cap)/(<= active state.cap)/' "$repo/examples/batch/policy.fnl" > batch/policy.fnl
+    rejected "$checker" batch/system.fnl batch/domain.fnl --refines batch/refine.fnl
+    expect "FAIL refines policy.fnl"
+    sed 's/(leads-to (= state.phase :commit) state.done?)/(eventually (= state.phase :yield))/' \
+      batch/small.fnl > batch/verify.fnl
+    rejected "$checker" batch/system.fnl batch/domain.fnl --properties batch/verify.fnl
+    expect "FAIL children-finish/reaching-commit-finishes"
+    rejected "$checker" batch/system.fnl
+    expect "usage: lemma-check"
+    rejected "$checker" batch/system.fnl missing.fnl
+    expect "cannot read missing.fnl"
     ;;
   --models)
     # The real launcher prints its banner before binding. Widen that
@@ -121,5 +143,5 @@ esac
 [ ! -e model.qnt ] && [ ! -e model ] && [ ! -e _apalache-out ] || fail "leaked output"
 [ -z "$(ls -A "$TMPDIR")" ] || fail "temporary data left in $TMPDIR"
 make -s -C "$repo" uninstall-verifier DESTDIR="$work/stage" PREFIX="/opt/lemma tools"
-[ ! -e "$verify" ] && [ ! -d "$prefix/libexec/lemma-machines" ] || fail "incomplete uninstall"
+[ ! -e "$verify" ] && [ ! -e "$prefix/bin/lemma-check" ] && [ ! -d "$prefix/libexec/lemma-machines" ] || fail "incomplete uninstall"
 echo "verifier-test: $1 passed"

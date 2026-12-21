@@ -1,5 +1,29 @@
 # Research journal
 
+## 2026-12-21 — Can a machine replace a Quint model?
+
+We rebuilt the parallel-run policy from [fen](https://github.com/acmiyaguchi/fen/tree/b90274de/spec/core/batch), which has a Fennel module, a Quint copy, a Quint model of the runtime and a test that ties the copies together.
+The [batch example](../examples/batch/README.md) has one policy to ship and one [closed system](../examples/batch/system.fnl) for the runtime and the laws.
+Every step of that system is checked against the shipped policy.
+
+The native check covered all 5,014 reachable states for up to three tasks.
+In a separate comparison, fen's own module agreed with the new policy on the same 6,476 calls and refused the same 18,857 invalid ones.
+Apalache also found no violation within ten steps, which is the bound fen uses.
+The laws are not inductive on their own, because they allow unreachable states such as a finished task beyond the last one.
+
+This replaces the hand-copied model for a policy of this shape.
+It does not cover fen's models that use sets, maps or unbounded lists.
+
+## 2026-12-21 — What did random machines and large ones find?
+
+A [random test](../hosts/fennel/tests/random_test.fnl) compares generated machines with an evaluator that shares no code with the elaborator.
+It found no disagreement in the shipped rewrites and catches all six faults we planted.
+
+Copying each `let` value to its uses made chains of names exponential.
+Twenty names in a chain never finished compiling, and now take 0.2 µs per step.
+Each backend evaluates a repeated value once, and the checked macro does so only when it is needed.
+Arrays longer than about 100 elements exceeded Lua's register limit, and 500 now compile.
+
 ## 2026-12-21 — Why was induction slow?
 
 The [job runner](../examples/job-runner/machine.fnl) took 53 seconds to prove inductive, against 9 for turn and 2 for the counter.

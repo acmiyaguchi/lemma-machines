@@ -191,6 +191,7 @@ The conclusion may also read `post` fields and the selected `action` name as a s
 The verifier checks every accepted matching transition on admissible runs.
 It reports missing coverage when no such transition satisfies the condition.
 In a machine with [outputs](machine-language.md#outputs), the conclusion may also use `(emitted :kind)`, the number of outputs of that kind the step emitted.
+Constants and arrays keep the names the machine gives them, so `(count post.busy)` and `(for [i 1 n] ...)` work here too.
 The [request companion](../examples/turn-requests/verify.fnl) requires `(= (emitted :run-tools) (if (= post.phase :execute) 1 0))` after every reply.
 
 `make models` and `make tlc` also evaluate each checked `on` property inside the generated model, when the companion is `verify.fnl` beside the machine.

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Installed with make install-verifier. Needs only Fennel.
+set -eu
+LEMMA_ROOT=$(CDPATH='' cd "$(dirname "$0")/../libexec/lemma-machines" && pwd -P)
+export LEMMA_ROOT
+exec fennel "$LEMMA_ROOT/verification/machines/native.fnl" "$@"

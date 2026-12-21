@@ -29,9 +29,11 @@
   (.. "(action " a.name " :" a.input "\n    " (expr a.guard) "\n    "
       (values-of a.update)
       (table.concat (icollect [_ e (ipairs (or a.emit []))]
-                      (.. "\n    (emit :" e.kind " " (values-of e.fields) ")"))) ")"))
+                      (let [text (.. "(emit :" e.kind " " (values-of e.fields) ")")]
+                        (.. "\n    " (if e.when (.. "(when " (expr e.when) " " text ")") text))))) ")"))
 
 (fn M.machine [m]
+  (ir.assert-printable m)
   (let [out [(.. "(defmachine " m.name) (.. "  (state " (types m.state) ")")]
         add #(table.insert out (.. "  " $1))]
     (each [_ i (ipairs m.inputs)] (add (.. "(input :" i.kind " " (types i.fields) ")")))

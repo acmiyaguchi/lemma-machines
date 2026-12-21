@@ -12,7 +12,24 @@ INSTALL_FNL = macros ir fennel
 VERIFY_ROOT = $(DESTDIR)$(PREFIX)/libexec/lemma-machines
 VERIFY_FILES = hosts/fennel/src/lemma-machines/ir.fnl verification/quint/quint.fnl \
                verification/lib/proc.fnl verification/machines/gen.fnl \
-               verification/quint/scripts/check.fnl verification/quint/scripts/verify.fnl
+               verification/quint/scripts/check.fnl verification/quint/scripts/verify.fnl \
+               hosts/fennel/src/lemma-machines/fennel.fnl \
+               hosts/fennel/src/lemma-machines/macros.fnl \
+               hosts/fennel/src/lemma-machines/wire.fnl \
+               verification/machines/native.fnl \
+               verification/correspondence/refinement.fnl \
+               verification/domains/domain.fnl \
+               verification/exploration/explorer.fnl \
+               verification/exploration/progress.fnl \
+               verification/exploration/search.fnl \
+               verification/fixtures/runner.fnl \
+               verification/reference/interpreter.fnl \
+               verification/replay/differential.fnl \
+               verification/spec/check.fnl \
+               verification/spec/graph.fnl \
+               verification/spec/parse.fnl \
+               verification/spec/safety.fnl \
+               verification/spec/temporal.fnl
 
 .PHONY: check test check-machine-fixtures check-package check-machines models demo install uninstall
 check: test check-machine-fixtures check-package examples
@@ -58,11 +75,12 @@ install-verifier:
 	  cp "$$f" "$(VERIFY_ROOT)/$$f"; done
 	mkdir -p "$(DESTDIR)$(PREFIX)/bin"
 	install -m 755 verification/package/lemma-verify "$(DESTDIR)$(PREFIX)/bin/lemma-verify"
+	install -m 755 verification/package/lemma-check "$(DESTDIR)$(PREFIX)/bin/lemma-check"
 
 uninstall-verifier:
-	rm -f "$(DESTDIR)$(PREFIX)/bin/lemma-verify"
+	rm -f "$(DESTDIR)$(PREFIX)/bin/lemma-verify" "$(DESTDIR)$(PREFIX)/bin/lemma-check"
 	for f in $(VERIFY_FILES); do rm -f "$(VERIFY_ROOT)/$$f"; done
-	-cd "$(VERIFY_ROOT)" && rmdir hosts/fennel/src/lemma-machines hosts/fennel/src hosts/fennel hosts verification/lib verification/machines verification/quint/scripts verification/quint verification
+	-cd "$(VERIFY_ROOT)" && rmdir hosts/fennel/src/lemma-machines hosts/fennel/src hosts/fennel hosts verification/correspondence verification/domains verification/exploration verification/fixtures verification/reference verification/replay verification/spec verification/lib verification/machines verification/quint/scripts verification/quint verification
 	-rmdir "$(VERIFY_ROOT)"
 
 .PHONY: explore tlc counts

@@ -39,6 +39,39 @@
 ;; ----- Expressions ------------------------------------------------------------
 
 (var eval nil)
+(var evaluate nil)
+
+;; A let name puts one node in several places. Remember its value within one
+;; evaluation, so that a chain of names costs what it looks like it costs.
+(fn repeated [m]
+  "The nodes of IR m with more than one parent, found without the emitter."
+  (let [seen {} out {}]
+    (fn visit [e]
+      (if (. seen e) (tset out e true)
+          (do (tset seen e true)
+              (each [_ a (ipairs (or e.args []))] (visit a))
+              (when e.arg (visit e.arg)))))
+    (fn fields [xs] (each [_ f (ipairs xs)] (visit f.value)))
+    (each [_ h (ipairs m.helpers)] (visit h.body))
+    (each [_ r (ipairs m.init.requires)] (visit r))
+    (fields m.init.fields)
+    (each [_ i (ipairs m.invariants)] (visit i.expr))
+    (each [_ a (ipairs m.actions)]
+      (visit a.guard)
+      (fields a.update)
+      (each [_ e (ipairs (or a.emit []))]
+        (when e.when (visit e.when))
+        (fields e.fields)))
+    out))
+
+(set eval
+     (fn [e env]
+       (if (not (and env.shared (. env.shared e))) (evaluate e env)
+           (case (. env.memo e)
+             found found.value
+             _ (let [value (evaluate e env)]
+                 (tset env.memo e {: value})
+                 value)))))
 
 (fn args [e env]
   (collect [i a (ipairs e.args)] i (eval a env)))
@@ -52,7 +85,7 @@
       (error "integer overflow" 0))
     result))
 
-(set eval
+(set evaluate
      (fn [e env]
        (case e.op
          :lit
@@ -97,6 +130,7 @@
            (eval h.body {:vars (collect [i p (ipairs h.params)]
                                  p.name
                                  (. vals i))
+                         :shared env.shared :memo {}
                          :checked env.checked :helpers env.helpers}))
          op
          (let [[a b] (args e env)]
@@ -117,7 +151,7 @@
 
 (fn M.load [m ?checked]
   "A handle for IR `m`: the IR plus helper and action lookup tables."
-  {:ir m :checked ?checked
+  {:ir m :checked ?checked :shared (repeated m)
    :helpers (collect [_ h (ipairs m.helpers)] h.name h)
    :actions (collect [_ a (ipairs m.actions)] a.name a)})
 
@@ -129,6 +163,7 @@
    requires form in order like the compiled initializer's assert."
   (let [m h.ir
         env {:vars (collect [i p (ipairs m.params)] p.name (. args i))
+             :shared h.shared :memo {}
              :checked h.checked :helpers h.helpers}]
     (each [i r (ipairs m.init.requires)]
       (when (not (eval r env))
@@ -137,7 +172,7 @@
 
 (fn enabled? [h a state input]
   (and (= input.type a.input) (eval a.guard
-                                    {:vars {}
+                                    {:vars {} :shared h.shared :memo {}
                                      :checked h.checked :helpers h.helpers
                                      : state
                                      : input})))
@@ -145,7 +180,8 @@
 (fn M.successor [h a state input]
   "A fresh successor: each named field evaluated against the pre-state, every
    other declared field copied."
-  (let [env {:vars {} :checked h.checked :helpers h.helpers : state : input}
+  (let [env {:vars {} :shared h.shared :memo {}
+             :checked h.checked :helpers h.helpers : state : input}
         given (collect [_ f (ipairs a.update)] f.field f.value)]
     (collect [_ f (ipairs h.ir.state)]
       f.name
@@ -157,11 +193,13 @@
   "The outputs action `a` emits, in order, evaluated against the pre-state;
    nil when the machine declares none."
   (when h.ir.outputs
-    (let [env {:vars {} :checked h.checked :helpers h.helpers : state : input}]
+    (let [env {:vars {} :shared h.shared :memo {}
+               :checked h.checked :helpers h.helpers : state : input}]
       (icollect [_ e (ipairs a.emit)]
-        (let [out (collect [_ f (ipairs e.fields)] f.field (eval f.value env))]
-          (set out.type e.kind)
-          out)))))
+        (when (or (not e.when) (eval e.when env))
+          (let [out (collect [_ f (ipairs e.fields)] f.field (eval f.value env))]
+            (set out.type e.kind)
+            out))))))
 
 (fn M.enabled [h state input ?trace]
   "Names of every enabled action in declaration order. ?trace.at is left at

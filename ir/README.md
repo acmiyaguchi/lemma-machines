@@ -73,13 +73,14 @@ A reader names any version it does not support.
 |---|---|
 | Machine | outputs [variant], nonempty and sorted by kind |
 | Action | emit [emission], possibly empty and in emission order |
-| Emission | kind (output variant), fields [assignment] |
+| Emission | kind (output variant), fields [assignment], and optionally when (a bool expression) |
 | Trace event | outputs [{kind, args}] on a successful transition, in emission order |
 
 An output variant has the shape of an input variant, and a field name has one type across all of them.
 Every action of the machine has `emit`, and every emission assigns every field of its kind.
 An option left out of the source is recorded as `none`.
 Fields are evaluated against the pre-state and input after an action is selected.
+An emission with `when` is dropped if that expression is false, and its fields are then not evaluated.
 Any evaluation error fails the whole step, so no successor or partial list is observable.
 In a trace, `args` are slots in declaration order, like those of an input.
 

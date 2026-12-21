@@ -1,6 +1,7 @@
 ;; Emit a finite TLA+ module directly from checked declarations and domains.
 ;; The VIEW hides the last choice from state identity, retaining it in traces.
 (local domain (require :verification.domains.domain))
+(local ir (require :lemma-machines.ir))
 (local M {})
 
 (fn hex [s]
@@ -22,7 +23,9 @@
 (local operators {:and "/\\" :or "\\/" :not= "#" :>= ">=" :<= "<="
                   :< "<" :> ">" "=" "=" "+" "+" "-" "-"})
 
-(fn expr [e ?vars]
+(var named {})
+(var expr nil)
+(fn compute [e ?vars]
   (let [args (icollect [_ a (ipairs (or e.args []))] (expr a ?vars))
         [a b] args]
     (case e.op
@@ -43,6 +46,21 @@
             tail)
       op (.. "(" (table.concat args (.. " " (assert (. operators op) op) " ")) ")"))))
 
+(set expr (fn [e ?vars] (or (. named e) (compute e ?vars))))
+
+(fn root [e ?vars]
+  "A whole expression, naming each value it uses more than once."
+  (let [order (ir.shared [e])]
+    (if (= 0 (length order)) (expr e ?vars)
+        (let [out ["(LET"]]
+          (set named {})
+          (each [k x (ipairs order)]
+            (table.insert out (.. "shared" k " == " (compute x ?vars)))
+            (tset named x (.. "shared" k)))
+          (table.insert out (.. "IN " (expr e ?vars) ")"))
+          (set named {})
+          (table.concat out " ")))))
+
 (fn record [parts] (.. "[" (table.concat parts ", ") "]"))
 (fn tuple [xs] (.. "<<" (table.concat xs ", ") ">>"))
 (fn conjunction [xs] (if (= 0 (length xs)) "TRUE" (table.concat xs " /\\ ")))
@@ -52,7 +70,7 @@
     (record (icollect [_ f (ipairs m.state)]
               (let [k (field f.name)
                     e (. given f.name)]
-                (.. k " |-> " (if e (expr e) initial "<<>>" (.. "s." k))))))))
+                (.. k " |-> " (if e (root e) initial "<<>>" (.. "s." k))))))))
 
 (fn shared-fields [variants]
   (let [types {}
@@ -67,17 +85,25 @@
 (fn filler [t]
   (case t.kind :bool false :int 0 :option nil :enum (. t.values 1) _ ""))
 
+;; Drop the emissions whose condition fails.
+(fn output-list [a records]
+  (if (accumulate [fixed true _ e (ipairs a.emit)] (and fixed (not e.when)))
+      (tuple records)
+      (table.concat (icollect [k e (ipairs a.emit)]
+                      (if e.when (.. "(IF " (root e.when) " THEN <<" (. records k) ">> ELSE <<>>)")
+                          (.. "<<" (. records k) ">>"))) " \\o ")))
+
 ;; One record per output with the fields of every kind, like the inputs.
 (fn output-records [m a]
   (let [(keys types) (shared-fields m.outputs)]
-    (tuple (icollect [_ e (ipairs a.emit)]
+    (output-list a (icollect [_ e (ipairs a.emit)]
              (let [own (collect [_ f (ipairs e.fields)] f.field f.value)
                    parts [(.. "tag |-> " (literal e.kind))]]
                (each [_ k (ipairs keys)]
                  (table.insert parts
                    (.. (field k) " |-> "
                        (case (. own k)
-                         v (expr v)
+                         v (root v)
                          _ (literal (filler (. types k)) (. types k))))))
                (record parts))))))
 
@@ -89,8 +115,8 @@
     (each [_ o (ipairs (or m.outputs []))]
       (tset vars (.. "emitted." o.kind)
             (.. "Len(SelectSeq(outs, LAMBDA o : o.tag = " (literal o.kind) "))")))
-    (.. "(inp.tag = " (literal p.tag) " /\\ " (expr p.condition vars) ") => "
-        (expr p.conclusion vars))))
+    (.. "(inp.tag = " (literal p.tag) " /\\ " (root p.condition vars) ") => "
+        (root p.conclusion vars))))
 
 (fn input-records [m d]
   (let [(keys types) (shared-fields m.inputs)]
@@ -120,14 +146,14 @@
                                     (.. (field f.name) " : {" (table.concat vs ", ") "}")))))
     (each [_ h (ipairs m.helpers)]
       (line (call h.name (icollect [_ p (ipairs h.params)] (var-name p.name)))
-            " == " (expr h.body)))
+            " == " (root h.body)))
     (line "Init == \\E k \\in DOMAIN Params : ")
     (each [i p (ipairs m.params)]
       (line "  LET " (var-name p.name) " == Params[k][" i "] IN"))
-    (line "  (" (conjunction (icollect [_ r (ipairs m.init.requires)] (expr r)))
+    (line "  (" (conjunction (icollect [_ r (ipairs m.init.requires)] (root r)))
           ") /\\ choice = k /\\ s = " (assignments m m.init.fields true))
     (each [i a (ipairs m.actions)]
-      (line "Guard" i "(inp) == inp.tag = " (literal a.input) " /\\ " (expr a.guard))
+      (line "Guard" i "(inp) == inp.tag = " (literal a.input) " /\\ " (root a.guard))
       (table.insert guards (.. "Guard" i "(inp)")))
     (line "Accept(inp) == " (table.concat guards " \\/ "))
     (line "Successor(inp) ==")
@@ -142,7 +168,7 @@
     (table.insert checks :Deterministic)
     (each [i inv (ipairs m.invariants)]
       (let [id (.. "Inv" i)]
-        (line id " == " (expr inv.expr))
+        (line id " == " (root inv.expr))
         (table.insert checks id)))
     (when (< 0 (length (or ?properties [])))
       (line "ActionOf(inp) ==")

@@ -162,8 +162,8 @@
                            "(action reset :reset (= state.mode :stoped)"
                            "(action reset"
                            "\"stoped\" is not one of (enum :counting :stopped)")
-                  (rejects "(- limit count)" "(* limit count)" "(defn room"
-                           "operation * is not allowed in a machine expression")
+                  (rejects "(- limit count)" "(/ limit count)" "(defn room"
+                           "operation / is not allowed in a machine expression")
                   (rejects "{:count 0 :limit limit :mode :counting}"
                            "{:count 0 :mode :counting}" "(init"
                            "init must set field limit")))

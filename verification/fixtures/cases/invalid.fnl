@@ -12,8 +12,8 @@
   (state {:a int})
   (input :go {})
   (init [a int] {:a a})
-  (action go :go true {:a (* state.a 2)}))"
-          :diagnostic "invalid/operation.fnl:5: operation * is not allowed in a machine expression"}
+  (action go :go true {:a (/ state.a 2)}))"
+          :diagnostic "invalid/operation.fnl:5: operation / is not allowed in a machine expression"}
          {:id :invalid/enum-literal-in-comparison
           :source "(defmachine bad
   (state {:mode (enum :open :closed)})

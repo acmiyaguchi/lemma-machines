@@ -136,12 +136,12 @@
         (bad "(for [i 1 2 :when 1] (action a :go true {}))" ":when must be a constant boolean")
         (bad "(for [i 1] (action a :go true {}))" "for needs [index low high ...]")
         (bad "(for [i 1 2] (action a :go true {}))" "duplicate name a")
-        (bad "(for [i 1 2] (init [] {}))" "for accepts only input, action, on, invariant and for")
+        (bad "(for [i 1 2] (init [] {}))" "for accepts only input, output, action, on, invariant and for")
         (bad "(action [:a state.x] :go true {})" "action name part must be a constant int")
         (bad "(const k state.x) (action a :go true {})" "const takes a name and a constant int or bool")
         (bad "(const k 1) (const k 2) (action a :go true {})" "duplicate constant k")
         (rejects "(state {:a (array 0 int)}) (input :go) (init [] {}) (action a :go true {})" "array size must be positive")
         (rejects "(state {:a (array 1 int) :a1 int}) (input :go) (init [] {:a 0 :a1 0}) (action a :go true {})"
                  "state field a1 is declared twice after expanding arrays")
-        (rejects "(state {:x int}) (input :go {:a (array 2 int)}) (init [] {:x 0}) (action a :go true {})"
-                 "arrays are allowed only in state fields")))))
+        (rejects "(state {:x int}) (input :go) (init [a (array 2 int)] {:x 0}) (action a :go true {})"
+                 "arrays are not allowed here")))))

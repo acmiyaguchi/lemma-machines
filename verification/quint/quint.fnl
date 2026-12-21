@@ -121,7 +121,10 @@
       (= :string (type v)) (quote-str v)
       (tostring v)))
 
-(fn expr [e vars]
+(var named {})
+(var expr nil)
+
+(fn compute [e vars]
   (fn args []
     (icollect [_ a (ipairs e.args)] (expr a vars)))
 
@@ -150,6 +153,22 @@
           (table.insert out ")")
           (table.concat out))
     op (let [[a b] (args)] (.. "(" a " " op " " b ")"))))
+
+(set expr (fn [e vars] (or (. named e) (compute e vars))))
+
+(fn root [e vars]
+  "A whole expression, naming each value it uses more than once."
+  (let [order (ir.shared [e])]
+    (if (= 0 (length order)) (expr e vars)
+        (let [out ["{"]]
+          (set named {})
+          (each [k x (ipairs order)]
+            (table.insert out (.. "val shared__" k " = " (compute x vars)))
+            (tset named x (.. "shared__" k)))
+          (table.insert out (expr e vars))
+          (table.insert out "}")
+          (set named {})
+          (table.concat out "  ")))))
 
 (fn option-types [m]
   "Option payload bases used anywhere in declarations."
@@ -331,6 +350,15 @@
     (table.insert out "}")
     (.. (table.concat out "\n") "\n")))
 
+(fn output-list [a records]
+  "The records of an action's emissions, dropping those whose condition fails."
+  (if (accumulate [fixed true _ e (ipairs a.emit)] (and fixed (not e.when)))
+      (.. "[" (table.concat records ", ") "]")
+      (accumulate [out nil k e (ipairs a.emit)]
+        (let [r (. records k)
+              one (if e.when (.. "(if (" (root e.when {}) ") [" r "] else [])") (.. "[" r "]"))]
+          (if out (.. out ".concat(" one ")") one)))))
+
 (fn M.property-name [p] (.. "prop_" (M.mangle p.name)))
 
 (fn property-body [m p]
@@ -342,8 +370,8 @@
     (each [_ o (ipairs (or m.outputs []))]
       (tset vars (.. "emitted." o.kind)
             (.. "outs.select(o => o.tag == " (quote-str o.kind) ").length()")))
-    (.. "(i.tag == " (quote-str p.tag) " and " (expr p.condition vars) ") implies "
-        (expr p.conclusion vars))))
+    (.. "(i.tag == " (quote-str p.tag) " and " (root p.condition vars) ") implies "
+        (root p.conclusion vars))))
 
 (fn M.model [m domains ?source ?properties]
   "Quint text for machine m, checked over `domains`. ?properties are transition
@@ -394,7 +422,7 @@
               (definition :pure (.. "h_" (M.mangle h.name))
                           (icollect [_ p (ipairs h.params)]
                             (.. (M.mangle p.name) ": " (qtype p.type)))
-                          (qtype h.type)) " = " (expr h.body {})))
+                          (qtype h.type)) " = " (root h.body {})))
       (let [params (icollect [_ p (ipairs m.params)]
                      (.. (M.mangle p.name) ": " (qtype p.type)))
             given (collect [_ f (ipairs m.init.fields)] f.field f.value)]
@@ -402,30 +430,30 @@
               (if (= 0 (length m.init.requires)) "true"
                   (.. "and { "
                       (table.concat (icollect [_ r (ipairs m.init.requires)]
-                                      (expr r {}))
+                                      (root r {}))
                                     ", ") " }")))
         (line "  " (definition :pure :initial params :State) " = { "
               (table.concat (icollect [_ f (ipairs m.state)]
                               (.. (M.mangle f.name) ": "
                                   (case (. given f.name)
-                                    v (expr v {})
+                                    v (root v {})
                                     _ (.. :None (base f.type.of)))))
                             ", ") " }"))
       (each [_ a (ipairs m.actions)]
         (let [n (unique! a.name :action)]
           (line "  // " a.name " (" a.at ")")
           (line "  pure def g_" n "(s: State, i: Input): bool = (i.tag == "
-                (quote-str a.input) " and " (expr a.guard {}) ")")
+                (quote-str a.input) " and " (root a.guard {}) ")")
           (line "  pure def u_" n "(s: State, i: Input): State = "
                 (if (= 0 (length a.update)) "s"
                     (.. "{ ...s, "
                         (table.concat (icollect [_ f (ipairs a.update)]
                                         (.. (M.mangle f.field) ": "
-                                            (expr f.value {})))
+                                            (root f.value {})))
                                       ", ") " }")))
           (when m.outputs
-            (line "  pure def o_" n "(s: State, i: Input): List[Output] = ["
-                  (table.concat
+            (line "  pure def o_" n "(s: State, i: Input): List[Output] = "
+                  (output-list a
                     (icollect [_ e (ipairs a.emit)]
                       (let [own (collect [_ f (ipairs e.fields)] f.field f.value)]
                         (.. "{ tag: " (quote-str e.kind)
@@ -433,9 +461,9 @@
                               (icollect [_ name (ipairs output-order)]
                                 (.. ", " (M.mangle name) ": "
                                     (case (. own name)
-                                      v (expr v {})
+                                      v (root v {})
                                       _ (zero (. output-fields name))))))
-                            " }"))) ", ") "]"))))
+                            " }"))))))))
 
       (fn chain [f ?else]
         (.. (table.concat (icollect [_ a (ipairs m.actions)]
@@ -484,7 +512,7 @@
         (each [_ i (ipairs m.inputs)]
           (let [own (collect [_ f (ipairs i.fields)] f.name f.type)
                 cols (icollect [_ f (ipairs i.fields)]
-                       (domain-values f.type (. (or domains.input {}) f.name)
+                       (domain-values f.type (ir.field-bound domains.input f.name)
                                       (.. "input field " f.name)))]
             (each [_ row (ipairs (product cols))]
               (let [vals (collect [k f (ipairs i.fields)] f.name (. row k))]
@@ -501,7 +529,7 @@
       ;; One value set per field. Apalache would enumerate their product, so
       ;; the model never builds the set of all typed states.
       (each [_ f (ipairs m.state)]
-        (let [spec (ir.state-bound domains.state f.name)
+        (let [spec (ir.field-bound domains.state f.name)
               t (if (= f.type.kind :option) f.type.of f.type)
               spec (if (= t.kind :str)
                        (merged-strings spec (ir.string-literals m f.name))
@@ -539,7 +567,7 @@
       (line "  val deterministic = isDeterministic(s)")
       (each [_ inv (ipairs m.invariants)]
         (let [n (unique! inv.name :invariant)]
-          (line "  pure def is_" n "(s: State): bool = " (expr inv.expr {}))
+          (line "  pure def is_" n "(s: State): bool = " (root inv.expr {}))
           (line "  val inv_" n " = is_" n "(s)")))
       (line "  val allInvariants = and { deterministic"
             (table.concat (icollect [_ inv (ipairs m.invariants)]
