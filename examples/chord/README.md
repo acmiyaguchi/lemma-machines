@@ -203,6 +203,31 @@ Neither result guarantees convergence for every execution.
 A general progress argument would need continued turns for every live peer, completion of pending queries and notifications without indefinite replacement, accurate failure detection and an end to churn.
 Safety required no fairness.
 
+## Convergence after churn
+
+Run `nix develop -c make chord-progress` to compare the [native progress checker](../../verification/exploration/progress.fnl) and [TLC](../../verification/tla/progress.fnl).
+The [Fennel specification](progress.fnl) requires the topology to eventually stay ideal.
+Pending work is allowed in an ideal topology.
+
+Strong fairness for every maintenance tag still permits an infinite failure to converge.
+From the four-peer start, perform `join-2-via-1` once and repeat this loop.
+
+```text
+stabilize-2 stabilize-1 notify-3 stabilize-3 notify-4 stabilize-4 notify-1
+```
+
+Peer 2 writes its ID into mailbox 3 and peer 1 immediately overwrites it.
+Every repeatedly enabled maintenance tag runs, but peer 2 remains off the ring.
+The [test](progress_test.fnl) checks the mailbox values, exact loop closure and replay.
+Both sizes have a fair counterexample.
+The native search considers all reachable starts and the negative TLC run starts immediately after the join.
+
+For the positive check, start at any reachable snapshot and stop all joins and failures.
+Drain enabled follow-ups in ascending ID order before notifications in ascending ID order, reconsidering priority after every step.
+When no work remains, stabilize the next live peer in cyclic ID order, starting at the lowest live ID.
+Both checkers establish eventual permanent ideality from all 2,577 four-peer and 17,851 five-peer starts under this policy.
+This [scheduler](../../docs/progress.md) runs independently of the earlier three-tick demonstration.
+
 ## Alloy comparison
 
 ```sh

@@ -79,6 +79,8 @@ The TypeScript shell adds Node and the TypeScript compiler.
 | Do the counter's native decisions agree with Quint and TLC? | `nix develop -c make correspondence` |
 | Do the Hy counter models and pinned Queens comparison pass? | `nix develop -c make portable-models` |
 | Do the TypeScript checks, isolated consumer and model comparisons pass? | `nix develop .#typescript -c make typescript` |
+| Do the [counter properties](examples/counter/verify.fnl) hold natively and agree with TLC? | `nix develop -c make verify-tlc` |
+| Does Chord eventually stay ideal under each scheduler? | `nix develop -c make chord-progress` |
 | Do the separate Lean theorems check? | `nix develop -c make proofs` |
 
 For targeted runs, use `MACHINES=examples/counter` with `make models`, `CASE=turn` with `make typescript-check` or `EXAMPLE=chord` with `make examples`.
@@ -126,7 +128,9 @@ The default Lua backend wraps integer overflow, while the portable adapters chec
 The [language reference](docs/machine-language.md#unsupported) and [TypeScript capture rules](hosts/typescript/README.md#what-is-captured) describe the supported syntax.
 
 Model proofs cover the chosen domains and assumptions.
-They leave compiler correctness, host effects and general liveness open.
+The [Fennel verification grammar](docs/verification-grammar.md) supports finite temporal checks under explicit scheduling and fairness assumptions.
+Nested temporal formulas can require exponentially many states.
+Compiler correctness, host effects and general liveness remain open.
 The [Lean proofs](docs/preservation.md#mechanized-proofs) cover a small stack compiler and handwritten counter definitions.
 The project originated in [fen](https://github.com/acmiyaguchi/fen/tree/f178cbff62e47bb05a7081be3b78a2abf03700eb) under the [MIT license](LICENSE) and runs independently of that checkout.
 

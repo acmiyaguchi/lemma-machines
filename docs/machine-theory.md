@@ -117,11 +117,12 @@ Induction checks that every root satisfies `Inv` and that each allowed step from
 An induction counterexample can begin in an unreachable state.
 [Quint and Apalache](quint.md) and [TLA+ and TLC](tlc.md) encode these obligations differently.
 
+The [verification grammar](verification-grammar.md) defines how to check temporal claims on finite graphs under explicit assumptions.
 A **liveness** property asks whether something eventually happens along executions.
 A state with no enabled input in the chosen domain may be a successful terminal or may need an input the domain omits.
 Interpreting it requires an environment contract.
 For [Chord](../examples/chord/README.md#delivery-and-recovery), every reachable corrected state at two bounds has a path to an ideal ring after churn stops.
-Showing that every fair schedule converges would also require a precise scheduling and delivery assumption and a progress argument.
+The [progress checks](progress.md) find a counterexample under strong fairness per maintenance tag and establish eventual stability under serialized draining and round-robin turns at both bounds.
 
 ## When a model result applies to an application
 

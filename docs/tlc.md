@@ -42,7 +42,8 @@ TLC records the one-based parameter or input index in `choice`.
 The configuration uses `VIEW Projection` to count only the state record.
 Neither dispatch nor a checked predicate depends on the previous choice.
 Terminals have no next step, so `-deadlock` disables TLC's deadlock error.
-There is no fairness or liveness claim.
+This safety encoding makes no fairness or liveness claim.
+The separate [progress adapter](../verification/tla/progress.fnl) checks [companion formulas](verification-grammar.md) and [Chord convergence](progress.md) on labelled reachable graphs.
 `InDomain` is an invariant, so an escaping transition produces a failure.
 Restricting the successor relation to the domain would hide that failure.
 

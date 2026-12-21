@@ -1,0 +1,33 @@
+;; Run the companion checks independently and optionally compare verdicts to TLC.
+(local f (require :fennel))
+(local parse (require :verification.spec.parse))
+(local interp (require :verification.reference.interpreter))
+(local graph (require :verification.spec.graph))
+(local temporal (require :verification.spec.temporal))
+(local M {})
+
+(fn M.run [src companion ?tlc]
+  (let [count (accumulate [n 0 _ x (f.parser src.text src.filename)]
+                (if (and (f.list? x) (= :defmachine (tostring (. x 1)))) (+ n 1) n))
+        _ (assert (= 1 count) (.. src.filename ": expected exactly one defmachine"))
+        m (assert (interp.parse src.text src.filename))
+        jobs (parse.parse m companion.text companion.filename)
+        results []]
+    (each [_ job (ipairs jobs)]
+      (let [g (graph.build src m job.env)
+            missing (temporal.infeasible g)]
+        (each [_ property (ipairs job.properties)]
+          (let [result (temporal.check g property)]
+            (set result.environment job.env.name)
+            (set result.missing missing)
+            (set result.roots (length g.roots))
+            (set result.states (length g.nodes))
+            (when ?tlc
+              (local tla (require :verification.tla.progress))
+              (set result.tlc (tla.run (tla.model g nil property)))
+              (assert (= (not result.hit) result.tlc)
+                      (.. job.env.name "/" property.name ": native and TLC disagree")))
+            (table.insert results result)))))
+    results))
+
+M

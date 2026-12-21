@@ -289,6 +289,16 @@ Invariants are specification only.
 They are type-checked at elaboration, then emitted into the generated Quint model and never into the compiled step.
 A Lua state that violates an invariant is not detected at run time.
 
+### Finite progress checks
+
+Write `defenvironment`, `defproperty` and `verify` in a separate [verification companion](verification-grammar.md).
+Run `nix develop -c make verify` for native checking and `nix develop -c make verify-tlc` for comparison with TLC.
+These forms use the invariant expression scope plus temporal operators.
+
+A separate [Fennel table](progress.md) specifies eventual stability, excluded input tags, fairness and optional scheduling for byte-valued example machines with nullary initialization and inputs.
+The verification tools consume it alongside the machine.
+It adds no forms to `defmachine` or the portable IR.
+
 ## What happens where
 
 | Stage | When | What it catches | How it reports |
@@ -356,7 +366,7 @@ These are not part of the language today:
 - run-time checks of input types, state types or invariants;
 - names that do not translate to Quint (after `-` becomes `_`, `?` becomes `_p` and `!` becomes `_x`, a name must be a letter followed by letters, digits and `_`), two names that translate to the same Quint name, and strings containing `"`, `\` or a newline in the model.
 
-The [design note](extensions.md) sketches possible extensions; none of them ship.
+The [design note](extensions.md) describes proposals outside the shipped language.
 
 ## Authoring and verification workflow
 

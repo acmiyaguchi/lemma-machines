@@ -9,6 +9,7 @@ The [theory overview](machine-theory.md) explains which claims each check suppor
 | Goal | Where to start |
 | --- | --- |
 | Learn the syntax and execution rules | [Language reference and tutorial](machine-language.md) |
+| Check safety and liveness under scheduling assumptions | [Fennel verification grammar](verification-grammar.md) |
 | Use a machine in another project | [Fennel and Lua](../hosts/fennel/README.md), [Hy and Python](../hosts/python/README.md), [TypeScript and JavaScript](../hosts/typescript/README.md) |
 | Compare policies, puzzles and distributed protocols | [Worked examples](../examples/README.md) |
 | Add a host, checker or example | [Contributor exercises](contributing.md) and [compatibility baseline](m8-baseline.md) |
@@ -29,7 +30,7 @@ The [theory overview](machine-theory.md) explains which claims each check suppor
 
 - **Two implementations agree on the wrong action.** The [steering contract](steering-contract.md) checks intent independently of the shared elaborator.
 - **Reachability passes but induction fails.** Compare the [starting states for induction](quint.md#three-levels-of-evidence) with [TLC's counterexample interpretation](tlc.md#interpretation).
-- **A repair path exists from every state.** The [Chord example](../examples/chord/README.md#delivery-and-recovery) explains why a claim about every fair schedule needs more evidence.
+- **A repair path exists from every state.** The [Fennel progress guide](progress.md) shows how to check whether every allowed schedule eventually keeps Chord ideal.
 
 ## Research and design
 

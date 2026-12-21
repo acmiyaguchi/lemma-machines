@@ -515,6 +515,12 @@
             (fail where "a machine needs an action"))
           m)))
 
+    ;; Companion properties use exactly the invariant expression scope.
+    (fn api.predicate [machine form where]
+      (let [helpers (collect [_ h (ipairs machine.helpers)] h.name h)
+            env {:vars {} : helpers :state (by-name machine.state)}]
+        (expect (elab form env where) BOOL where :predicate)))
+
     (fn api.elaborate-form [form]
       "Elaborate a whole (defmachine name ...) form."
       (when (not (and (list? form) (sym? (. form 1))

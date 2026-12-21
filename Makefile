@@ -76,7 +76,10 @@ tlc:
 counts:
 	fennel verification/machines/counts.fnl $(call resolve-selectors,$(MACHINES))
 
-.PHONY: examples examples-tlc chord-alloy
+.PHONY: examples examples-tlc chord-alloy chord-progress
+chord-progress:
+	fennel verification/machines/chord-progress.fnl
+
 examples:
 	fennel examples/run.fnl $(EXAMPLE)
 
@@ -119,3 +122,15 @@ proofs:
 	nix shell --impure --expr \
 	  '(builtins.getFlake (toString ./.)).inputs.nixpkgs.legacyPackages.$${builtins.currentSystem}.lean4' \
 	  -c sh -ec 'for file in proofs/*.lean; do lean -DwarningAsError=true "$$file"; done'
+
+.PHONY: verify verify-tlc check-spec-tlc
+SOURCE ?= $(MACHINE)/machine.fnl
+SPEC ?= $(MACHINE)/verify.fnl
+verify:
+	fennel verification/machines/verify.fnl "$(SOURCE)" "$(SPEC)"
+
+verify-tlc: export SPEC_TLC = 1
+verify-tlc: verify
+
+check-spec-tlc:
+	SPEC_TLC=1 $(MAKE) test TESTS=verification/spec
