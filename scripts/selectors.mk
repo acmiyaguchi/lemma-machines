@@ -1,0 +1,24 @@
+# Normalize only for matching legacy selectors; leave custom paths untouched.
+strip-leading-dot = $(if $(filter ./%,$(1)),$(call strip-leading-dot,$(patsubst ./%,%,$(1))),$(1))
+strip-trailing-slash = $(if $(filter %/,$(1)),$(call strip-trailing-slash,$(patsubst %/,%,$(1))),$(1))
+selector-key = $(call strip-trailing-slash,$(call strip-leading-dot,$(1)))
+legacy.spec/machines/tutorial := examples/counter
+legacy.spec/machines/turn := examples/turn
+legacy.spec/machines/fixtures := verification/fixtures
+legacy.spec/machines/shape-control := verification/fixtures/shape-control
+legacy.spec/machines/nullary-init := verification/fixtures/nullary-init
+legacy.spec/machines/single-field := verification/fixtures/single-field
+legacy.spec/machines/nullary-single := verification/fixtures/nullary-single
+legacy.tests/chord_test.fnl := examples/chord/chord_test.fnl
+legacy.spec/machines/explorer_test.fnl := verification/exploration/explorer_test.fnl
+legacy.spec/machines/interpreter_test.fnl := verification/reference/interpreter_test.fnl
+legacy.spec/machines/tlc_test.fnl := verification/tla/tlc_test.fnl
+legacy.spec/machines/wire_test.fnl := hosts/fennel/tests/wire_test.fnl
+legacy.tests/ir_test.fnl := hosts/fennel/tests/ir_test.fnl
+legacy.tests/preservation_test.fnl := verification/replay/preservation_test.fnl
+legacy.tests/profiles_test.fnl := hosts/fennel/tests/profiles_test.fnl
+legacy.tests/quint_test.fnl := verification/quint/quint_test.fnl
+legacy-roots := $(patsubst legacy.%,%,$(filter legacy.%,$(.VARIABLES)))
+legacy-path = $(foreach root,$(legacy-roots),$(if $(filter $(root) $(root)/%,$(1)),$(patsubst $(root)/%,$(legacy.$(root))/%,$(1)/)))
+resolve-selector = $(if $(strip $(call legacy-path,$(call selector-key,$(1)))),$(call strip-trailing-slash,$(strip $(call legacy-path,$(call selector-key,$(1))))),$(1))
+resolve-selectors = $(foreach selector,$(1),$(call resolve-selector,$(selector)))
