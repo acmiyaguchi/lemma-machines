@@ -27,12 +27,16 @@
 
 (fn M.action [a]
   (.. "(action " a.name " :" a.input "\n    " (expr a.guard) "\n    "
-      (values-of a.update) ")"))
+      (values-of a.update)
+      (table.concat (icollect [_ e (ipairs (or a.emit []))]
+                      (.. "\n    (emit :" e.kind " " (values-of e.fields) ")"))) ")"))
 
 (fn M.machine [m]
   (let [out [(.. "(defmachine " m.name) (.. "  (state " (types m.state) ")")]
         add #(table.insert out (.. "  " $1))]
     (each [_ i (ipairs m.inputs)] (add (.. "(input :" i.kind " " (types i.fields) ")")))
+    (each [_ o (ipairs (or m.outputs []))]
+      (add (.. "(output :" o.kind " " (types o.fields) ")")))
     (each [_ h (ipairs m.helpers)]
       (add (.. "(defn " h.name " " (params h.params) " " (expr h.body) ")")))
     (add (.. "(init " (params m.params) " "

@@ -55,6 +55,7 @@
 
 (fn M.write [kind data]
   (assert (or (= kind :ir) (= kind :trace)) "unknown format")
+  (assert (not (and (= kind :ir) data.outputs)) "version 1 cannot carry outputs")
   (.. "(lemma-" kind " 1 " (encode data {}) ")"))
 
 (fn M.read [kind text]

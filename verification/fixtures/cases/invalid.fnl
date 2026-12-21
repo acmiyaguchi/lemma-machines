@@ -54,9 +54,9 @@
   (state {:a int})
   (input :go {})
   (init [a int] {:a a})
-  (output :go {})
+  (process :go {})
   (action go :go true {}))"
-          :diagnostic "invalid/unknown-statement.fnl:5: unknown machine statement output"}
+          :diagnostic "invalid/unknown-statement.fnl:5: unknown machine statement process"}
          {:id :invalid/missing-init
           :source "(defmachine bad
   (state {:a int})

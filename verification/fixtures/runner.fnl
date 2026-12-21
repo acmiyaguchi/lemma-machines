@@ -13,7 +13,8 @@
 ;;       result = {:state table} or {:raised message}
 ;;    :transition (fn [handle state input] result)
 ;;       result = {:enabled names} or {:enabled-raised message}, plus
-;;                {:successor table :action name} or {:raised message}}
+;;                {:successor table :action name} or {:raised message}, and
+;;                :outputs, the emitted list of a machine that declares outputs}
 ;; A backend may add to an :initial or :transition result:
 ;;   :at "<file>:<line>"  the source of the action (or init) that decided it;
 ;;   :disabled? true      no action was enabled: step rejected the input;
@@ -195,6 +196,9 @@
                 (when (and r.successor (not= r.action (. c.enabled 1)))
                   [:action (. c.enabled 1) r.action])
                 (check-outcome c r.successor r.raised)
+                ;; A case that forgets :outputs fails when the machine has any.
+                (let [(p e a) (M.first-difference :outputs c.outputs r.outputs)]
+                  (when p [p e a]))
                 (when (and r.successor
                            (or (rawequal r.successor pre)
                                (rawequal r.successor input)))
@@ -373,9 +377,10 @@
                  :transition (fn [m state input]
                                (let [r (outcome :enabled :enabled-raised
                                                 m.enabled state input)
-                                     (ok value action) (pcall m.step-with-action state input)]
+                                     (ok value action outputs) (pcall m.step-with-action state input)]
                                  (if ok (do (set r.successor value)
-                                            (set r.action action))
+                                            (set r.action action)
+                                            (set r.outputs outputs))
                                      (set r.raised (tostring value)))
                                  r))}
       :interpreter (. (require :verification.reference.interpreter) :backend)})

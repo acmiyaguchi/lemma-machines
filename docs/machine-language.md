@@ -177,8 +177,9 @@ Statements may appear in any order, with one exception: a helper may call only h
 | `input` | `(input :kind {:field type ...})` | One per input kind; every action names one. The kind is a keyword and unique. The field table may be omitted for an input with no fields. A field name used by several inputs must have the same type in each. `type` is reserved. |
 | `init` | `(init [param type ...] (requires expr) ... {record})` | Exactly one. Zero or more `requires` forms come before the record. |
 | `defn` | `(defn name [param type ...] expr)` | A pure helper with one expression body. Its result type is inferred. |
-| `action` | `(action name :kind guard {record})` | At least one, counting those inside `on`. The guard must be `bool`. The record is the update. |
+| `action` | `(action name :kind guard {record} (emit ...) ...)` | At least one, counting those inside `on`. The guard must be `bool`. The record is the update. Any `emit` forms come last. |
 | `on` | `(on :kind condition body ...)` | Actions that share an input kind and a condition. See [decision trees](#decision-trees). |
+| `output` | `(output :kind {:field type ...})` | Optional. One per kind of [output](#outputs), with the same field rules as `input`. |
 | `invariant` | `(invariant name expr)` | Optional. A `bool` expression over `state` and helpers. |
 
 Helper, action and invariant names share one namespace and must be unique.
@@ -192,7 +193,7 @@ Its body holds one or more of these forms, which may nest.
 
 | Form | Meaning |
 | --- | --- |
-| `(action name guard {record})` | An action whose guard adds to the enclosing conditions. The guard may be omitted. |
+| `(action name guard {record} (emit ...) ...)` | An action whose guard adds to the enclosing conditions. The guard may be omitted. |
 | `(choose c1 body1 c2 body2 ... :else body)` | The first branch whose condition holds. `:else` is optional and must come last. |
 | `(let [name value ...] body ...)` | [Names](#local-names) available to every enclosed form. |
 
@@ -330,6 +331,34 @@ Fields the record omits are copied from the pre-state, including absent options.
 An empty record `{}` copies every field.
 An update may not name an undeclared field, and each value must fit its field's type.
 
+### Outputs
+
+A machine may declare the requests its host should perform and emit them from actions.
+
+```fennel
+(output :run-tools {})
+(output :finish {:error (option str)})
+
+(action execute :reply input.calls? {:phase :execute} (emit :run-tools))
+(action fail :reply (not input.calls?) {:phase :failed} (emit :finish {:error "no calls"}))
+```
+
+`(emit :kind {record})` names a declared kind and sets its fields.
+Every non-option field is required, and the record may be omitted when nothing needs to be set.
+Each action emits a fixed list in textual order, which may be empty or repeat a kind.
+Fields are evaluated against the pre-state and input, like an update.
+
+When a machine declares any output, `step` returns the successor and then a fresh list of outputs.
+`step-with-action` returns the successor, the action name and the list.
+Each output is a table whose `type` is its kind, as for inputs.
+If evaluating any field fails, the call raises and returns nothing.
+A machine without outputs returns exactly what it did before.
+`initial` emits nothing, so the host starts any first request itself.
+
+Outputs are data.
+The host performs the effects and reports their results as later inputs.
+[`turn-requests`](../examples/turn-requests/machine.fnl) adds requests to the turn policy, and its [test](../examples/turn-requests/requests_test.fnl) shows a lost request that leaves every state correct.
+
 ### Caller-owned data
 
 `step` returns a fresh table holding exactly the declared state fields, even when the update is empty.
@@ -421,7 +450,7 @@ These are not part of the language today:
 - records, sequences, maps, sets or nested options as values;
 - recursion, loops and higher-order functions;
 - reading the input tag in a guard, or reading another input kind's fields;
-- explicit outputs, effects, nondeterministic choice or composition of machines;
+- effects, conditional or variable-length outputs, nondeterministic choice or composition of machines;
 - run-time checks of input types, state types or invariants;
 - names that do not translate to Quint (after `-` becomes `_`, `?` becomes `_p` and `!` becomes `_x`, a name must be a letter followed by letters, digits and `_`), two names that translate to the same Quint name, and strings containing `"`, `\` or a newline in the model.
 

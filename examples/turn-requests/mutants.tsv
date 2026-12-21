@@ -1,0 +1,3 @@
+# from<TAB>to<TAB>expect<TAB>description
+# Every state stays correct, so only a check of the outputs can catch this.
+(action reply-execute {:phase :execute :remaining left : refusals} (emit :run-tools))	(action reply-execute {:phase :execute :remaining left : refusals})	survives	an execution never asks the host to run the tools

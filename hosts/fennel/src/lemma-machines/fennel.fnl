@@ -11,6 +11,8 @@
 ;; Generated code reads one snapshot: every successor field is computed from
 ;; the unchanged pre-state, fields an action does not mention are copied, and
 ;; a fresh table is returned, so a step never mutates its argument.
+;; A machine that declares outputs also returns the list its action emits,
+;; computed from that same snapshot before anything is returned.
 
 (local M {})
 
@@ -51,6 +53,15 @@
                   _ (list dot state f.name))))
         out))
 
+    (fn emitted [a]
+      (sequence (table.unpack
+                 (icollect [_ e (ipairs a.emit)]
+                   (let [out {:type e.kind}]
+                     (each [_ f (ipairs e.fields)]
+                       (when (not= f.value.op :none)
+                         (tset out f.field (expr f.value {}))))
+                     out)))))
+
     (let [bindings [default
                     (list (sym :fn) (sequence (sym :v) (sym :d))
                           (list (sym :if) (list (sym "=") (sym :v) (sym :nil))
@@ -84,7 +95,10 @@
               dispatch [(sym :if)]]
           (each [_ a (ipairs m.actions)]
             (table.insert dispatch (guard a))
-            (table.insert dispatch (list (sym :values) (successor a) a.name)))
+            (table.insert dispatch
+                          (if m.outputs
+                              (list (sym :values) (successor a) a.name (emitted a))
+                              (list (sym :values) (successor a) a.name))))
           (table.insert dispatch
                         (list (sym :error)
                               (list (sym "..")
@@ -112,7 +126,15 @@
                  :initial initial
                  :step-with-action step
                  :step (list (sym :fn) (sequence state input)
-                             (list (sym :pick-values) 1 (list step state input)))
+                             (if m.outputs
+                                 (let [post (b.name :post)
+                                       action (b.name :_action)
+                                       outputs (b.name :outputs)]
+                                   (list (sym :let)
+                                         (sequence (list post action outputs)
+                                                   (list step state input))
+                                         (list (sym :values) post outputs)))
+                                 (list (sym :pick-values) 1 (list step state input))))
                  :enabled enabled
                  :actions (sequence (table.unpack (icollect [_ a (ipairs m.actions)]
                                                     a.name)))}))))))

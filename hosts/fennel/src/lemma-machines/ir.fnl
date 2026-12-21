@@ -379,7 +379,7 @@
       (icollect [_ [k v] (ipairs (kv-pairs tbl))]
         (do
           (when (= k :type)
-            (fail where "the field name type is reserved for the input tag"))
+            (fail where "the field name type is reserved for the input tag and the output tag"))
           {:name k :type (type-form v (at tbl where))})))
 
     (fn typed-params [seq where]
@@ -394,13 +394,49 @@
     (fn by-name [fields]
       (collect [_ f (ipairs fields)] f.name f.type))
 
-    (fn record-form [tbl env where what]
+    (fn record-form [tbl env where what ?decl]
       (when (not (record? tbl))
         (fail where (.. what " must be a record literal")))
       (icollect [_ [k v] (ipairs (kv-pairs tbl))]
-        (let [t (. env.state-decl k)]
+        (let [t (. (or ?decl env.state-decl) k)]
           (when (not t) (fail where (.. what " sets undeclared field " k)))
           {:field k :value (coerce (elab v env where) t where (.. "field " k))})))
+
+    ;; ----- Outputs ------------------------------------------------------------
+
+    (fn emit-form? [x]
+      (and (list? x) (sym? (. x 1)) (= :emit (tostring (. x 1)))))
+
+    (fn before-emits [form]
+      "The length of an action form without its trailing emit forms."
+      (var n (length form))
+      (while (emit-form? (. form n)) (set n (- n 1)))
+      n)
+
+    (fn emits [form env outer]
+      "The trailing emit forms in order, or nil when no output is declared.
+       An omitted option is recorded as an explicit absence."
+      (let [out (fcollect [i (+ 1 (before-emits form)) (length form)]
+                  (let [e (. form i)
+                        where (at e outer)
+                        kind (. e 2)
+                        decl (. (or env.outputs {}) kind)]
+                    (when (not decl)
+                      (fail where (.. "emit uses undeclared output " (tostring kind))))
+                    (when (> (length e) 3)
+                      (fail where "emit takes an output kind and a record"))
+                    (let [fields (record-form (or (. e 3) {}) env where
+                                              (.. "emit " kind) decl)
+                          given (collect [_ f (ipairs fields)] f.field true)]
+                      (each [name t (pairs decl)]
+                        (when (not (. given name))
+                          (when (not= t.kind :option)
+                            (fail where (.. "emit " kind " must set field " name)))
+                          (table.insert fields {:field name
+                                                :value {:op :none :type t :at where}})))
+                      (table.sort fields #(< $1.field $2.field))
+                      {: kind : fields})))]
+        (when env.outputs out)))
 
     ;; ----- Decision trees -----------------------------------------------------
     ;; on, choose and an enclosing let rewrite to ordinary actions. Conditions
@@ -461,11 +497,11 @@
            (let [where (at form outer)
                  head (and (list? form) (sym? (. form 1)) (tostring (. form 1)))]
              (case head
-               :action (let [n (length form)
+               :action (let [n (before-emits form)
                              guarded? (= n 4)]
                          (when (not (or guarded? (= n 3)))
                            (fail where
-                                 "action inside on takes a name, an optional guard and a record"))
+                                 "action inside on takes a name, an optional guard, a record and any emits"))
                          (add {:name (sym-name (. form 2) where "action name")
                                :input env.kind
                                :guard (conjoin (if guarded?
@@ -475,6 +511,7 @@
                                                    conditions)
                                                where)
                                :update (record-form (. form n) env where :update)
+                               :emit (emits form env where)
                                :at where}))
                :let (decide-all form 3 (bind (. form 2) env where) conditions where add)
                :choose (choose form env conditions where add)
@@ -493,7 +530,8 @@
                :invariants []}
             helpers {}
             names {}
-            input-kinds {}]
+            input-kinds {}
+            output-kinds {}]
         (fn claim! [n w what]
           (when (. names n) (fail w (.. "duplicate name " n)))
           (tset names n what))
@@ -515,25 +553,38 @@
                        (let [fields (fields-form (or (. s 3) {}) w :input)]
                          (tset input-kinds kind (by-name fields))
                          (table.insert m.inputs {: kind : fields})))
+              :output (let [kind (. s 2)]
+                        (when (not= :string (type kind))
+                          (fail w "output kind must be a keyword"))
+                        (when (. output-kinds kind)
+                          (fail w (.. "duplicate output " kind)))
+                        (let [fields (fields-form (or (. s 3) {}) w :output)]
+                          (tset output-kinds kind (by-name fields))
+                          ;; Absent, not empty, in a machine without outputs.
+                          (set m.outputs (or m.outputs []))
+                          (table.insert m.outputs {: kind : fields})))
               _ nil)))
         (when (not m.state) (fail where "missing state declaration"))
         (table.sort m.inputs #(< $1.kind $2.kind))
-        ;; One Input record per backend: a field name has one type.
-        (let [shared {}]
-          (each [_ i (ipairs m.inputs)]
-            (each [_ f (ipairs i.fields)]
-              (case (. shared f.name)
-                t (when (not (same? t f.type))
-                    (fail where
-                          (.. "input field " f.name
-                              " has different types in different inputs")))
-                _ (tset shared f.name f.type)))))
+        (when m.outputs (table.sort m.outputs #(< $1.kind $2.kind)))
+        ;; One Input and one Output record per backend: a field name has one type.
+        (each [_ [what variants] (ipairs [[:input m.inputs] [:output (or m.outputs [])]])]
+          (let [shared {}]
+            (each [_ i (ipairs variants)]
+              (each [_ f (ipairs i.fields)]
+                (case (. shared f.name)
+                  t (when (not (same? t f.type))
+                      (fail where
+                            (.. what " field " f.name
+                                " has different types in different " what "s")))
+                  _ (tset shared f.name f.type))))))
         (let [state-decl (by-name m.state)]
           (fn action-env [kind who w]
             (let [input (. input-kinds kind)]
               (when (not input)
                 (fail w (.. who " uses undeclared input " (tostring kind))))
-              {:vars {} : helpers : state-decl :state state-decl : input : kind}))
+              {:vars {} : helpers : state-decl :state state-decl : input : kind
+               :outputs (when m.outputs output-kinds)}))
 
           (fn add-action [a]
             (claim! a.name a.at :action)
@@ -565,6 +616,7 @@
               (case head
                 :state nil
                 :input nil
+                :output nil
                 :defn nil
                 :init (let [params (typed-params (. s 2) w)
                             env {:vars (by-name params) : helpers : state-decl}
@@ -590,9 +642,9 @@
                           (set m.params params)
                           (set m.init {: requires : fields :at w})))
                 :action (let [aname (sym-name (. s 2) w "action name")
-                              _ (when (not= 5 (length s))
+                              _ (when (not= 5 (before-emits s))
                                   (fail w
-                                        "action takes a name, an input kind, a guard and a record"))
+                                        "action takes a name, an input kind, a guard, a record and any emits"))
                               env (action-env (. s 3) (.. "action " aname) w)]
                           (add-action {:name aname
                                        :input (. s 3)
@@ -600,6 +652,7 @@
                                                       BOOL w :guard)
                                        :update (record-form (. s 5) env w
                                                             :update)
+                                       :emit (emits s env w)
                                        :at w}))
                 :on (let [env (action-env (. s 2) :on w)]
                       (when (< (length s) 4)
@@ -663,6 +716,14 @@
       (collect [k v (pairs x)]
         (when (not= k :at) (values k (M.strip-locations v))))
       x))
+
+(fn M.erase-outputs [m]
+  "The same machine without outputs, which leaves its transitions unchanged."
+  (let [out (collect [k v (pairs m)] k v)]
+    (set out.outputs nil)
+    (set out.actions (icollect [_ a (ipairs m.actions)]
+                       (collect [k v (pairs a)] (when (not= k :emit) (values k v)))))
+    out))
 
 (fn M.string-literals [m field]
   "String values the machine may store in state field `field`: literals its

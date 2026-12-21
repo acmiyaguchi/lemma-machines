@@ -153,6 +153,16 @@
         v (eval v env)
         _ (. state f.name)))))
 
+(fn M.outputs [h a state input]
+  "The outputs action `a` emits, in order, evaluated against the pre-state;
+   nil when the machine declares none."
+  (when h.ir.outputs
+    (let [env {:vars {} :checked h.checked :helpers h.helpers : state : input}]
+      (icollect [_ e (ipairs a.emit)]
+        (let [out (collect [_ f (ipairs e.fields)] f.field (eval f.value env))]
+          (set out.type e.kind)
+          out)))))
+
 (fn M.enabled [h state input ?trace]
   "Names of every enabled action in declaration order. ?trace.at is left at
    the action being evaluated, so a raise can be located."
@@ -170,10 +180,11 @@
       (when (enabled? h a state input) a))))
 
 (fn M.step [h state input ?trace]
-  "The successor of the first enabled action and that action's name; raises
+  "The successor of the first enabled action, that action's name and its
+   outputs (nil when the machine declares none); raises
    `<name>: no action accepts input <type>` for a disabled input."
   (case (M.select h state input ?trace)
-    a (values (M.successor h a state input) a.name)
+    a (values (M.successor h a state input) a.name (M.outputs h a state input))
     _ (error (.. h.ir.name ": no action accepts input " (tostring input.type))
              0)))
 
@@ -257,12 +268,13 @@
                                     r (outcome :enabled :enabled-raised
                                                M.enabled h state input trace)
                                     enabled-at trace.at
-                                    (ok s action) (pcall M.step h state input
+                                    (ok s action outputs) (pcall M.step h state input
                                                          trace)]
                                 (if ok
                                     (do
                                       (set r.successor s)
                                       (set r.action action)
+                                      (set r.outputs outputs)
                                       (set r.at (M.action-at h action)))
                                     (do
                                       (set r.raised (tostring s))

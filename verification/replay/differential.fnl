@@ -53,7 +53,8 @@
       (compare-value :enabled ra.enabled rb.enabled)
       (compare-raise :step ra.raised rb.raised ra.malformed)
       (compare-value :action ra.action rb.action)
-      (compare-value :post ra.successor rb.successor)))
+      (compare-value :post ra.successor rb.successor)
+      (compare-value :outputs ra.outputs rb.outputs)))
 
 (fn M.compare-initial [ra rb]
   (or (compare-raise :initial ra.raised rb.raised ra.malformed)
