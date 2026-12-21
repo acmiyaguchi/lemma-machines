@@ -1,8 +1,8 @@
-;; Proof obligations for the Quint design models, checked with Apalache.
+;; Proof obligations for explicit generated-model directories, checked with Apalache.
 ;;
-;;   fennel verification/quint/scripts/verify.fnl [spec/<domain> | spec/core/<primitive> ...]
+;;   fennel verification/quint/scripts/verify.fnl MODEL-DIR [MODEL-DIR ...]
 ;;
-;; `make check-spec` simulates every checks.tsv row: sampled evidence. This
+;; Simulation supplies sampled evidence. This
 ;; script checks only the obligations a spec dir declares in verify.tsv, each a
 ;; proof Apalache can finish:
 ;;
@@ -20,8 +20,8 @@
 ;;
 ;; verify-deep.tsv, same format, holds the expensive obligations whose
 ;; evidence the cheaper checks already cover (sampled refinement monitors in
-;; check-spec, the plain inductive invariants here); they run only with
-;; SPEC_VERIFY_DEEP=1 (`make verify-spec-deep`).
+;; simulation, the plain inductive invariants here); they run only with
+;; SPEC_VERIFY_DEEP=1.
 ;;
 ;; Each obligation reports one of: bounded-safe, inductive, counterexample,
 ;; unsupported (Apalache rejected the model), timeout, error. Only bounded-safe
@@ -47,11 +47,18 @@
                  [:verify.tsv]))
 
 (fn obligations [args]
-  (let [dirs (if (< 0 (length args)) args
-                 (proc.lines "for d in spec/core/*/ spec/core/*/proofs/*/ spec/*/ spec/*/proofs/*/; do echo \"$d\"; done"))
+  (when (= 0 (length args))
+    (io.stderr:write "error: provide at least one generated model directory\n")
+    (os.exit 2))
+  (let [dirs args
         out []]
     (each [_ d (ipairs dirs)]
-      (let [dir (string.gsub d "/$" "")]
+      (let [dir (string.gsub d "/+$" "")]
+        (each [_ file (ipairs [:model.qnt :verify.tsv])]
+          (when (not (proc.read (.. dir "/" file)))
+            (io.stderr:write (.. "error: cannot read " dir "/" file "\n"))
+            (os.exit 2)))
+        (local before (length out))
         (each [_ file (ipairs FILES)]
           (each [line (string.gmatch (.. (or (proc.read (.. dir "/" file)) "")
                                          "\n")
@@ -61,7 +68,10 @@
                                                                                 "\t")
                                                                             "([^\t]*)\t")]
                                                   f)]
-                (table.insert out {: dir : main : invs : mode : steps : secs})))))))
+                (table.insert out {: dir : main : invs : mode : steps : secs})))))
+        (when (= before (length out))
+          (io.stderr:write (.. "error: no obligations in " dir "/verify.tsv\n"))
+          (os.exit 2))))
     out))
 
 (fn listening? [port]
@@ -150,14 +160,11 @@
                nil))}))
 
 (fn main [args]
+  (local obs (obligations args))
   (each [_ tool (ipairs [QUINT APALACHE :bash])]
     (when (not (proc.ok? (.. "command -v " (q tool) " >/dev/null 2>&1")))
       (io.stderr:write (.. "error: " tool " not found (use nix develop)\n"))
       (os.exit 127)))
-  (let [obs (obligations args)]
-    (when (= 0 (length obs))
-      (print "verify: no obligations (no verify.tsv in the given dirs)")
-      (os.exit 0))
     (assert (and (= :integer (math.type JOBS)) (> JOBS 0)) "invalid SPEC_VERIFY_JOBS")
     (local slots (math.min JOBS (length obs)))
     (assert (and (= :integer (math.type PORT0)) (> PORT0 0) (<= PORT0 (- 65536 slots)))
@@ -191,6 +198,6 @@
         (when (< 0 missing)
           (print (.. "error: " missing " obligation(s) produced no result"))))
       (print (.. "verify: " (length obs) " obligations, " fail " failed"))
-      (os.exit (if (= fail 0) 0 1)))))
+      (os.exit (if (= fail 0) 0 1))))
 
 (main arg)

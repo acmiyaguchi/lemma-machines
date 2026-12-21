@@ -1,56 +1,8 @@
-;; Run the Quint design models under spec/.
-;;
-;;   fennel verification/quint/scripts/check.fnl [spec/<domain> | spec/core/<primitive> ...]
-;;
-;; Each spec/<domain>/ and spec/core/<primitive>/ holds model.qnt and checks.tsv.
-;; A checks.tsv row is
-;;   <main module> <TAB> <invariant> <TAB> holds|violated [<TAB> issues]
-;; `holds`    - simulation must find no counterexample.
-;; `violated` - simulation must find one: the row records a known design bug in
-;;              the current code, and `issues` names the GitHub issue(s) for it
-;;              (milestone `modeling`). When the bug is fixed, update the model
-;;              and flip the row to `holds`.
-;;
-;; A spec dir may also ship:
-;;   conform.sh     checks the model against the real code (table comparison or
-;;                  trace replay). `conform.sh --negative` runs it against a
-;;                  deliberately wrong model and must fail, so a broken harness
-;;                  cannot report success.
-;;   witnesses.qnt  module `witnesses`: deterministic `run` traces (quint test,
-;;                  names ending in Test). Every issue a violated row names
-;;                  needs a witness `w<issue>...Test` showing that issue's
-;;                  counterexample, and a dir with fixed/proposed instances
-;;                  needs `reach...Test` runs showing their interesting cases
-;;                  are reachable (no vacuous pass).
-;;   mutants.tsv    <file> <TAB> <sed expression> <TAB> <main> <TAB> <invariant>
-;;                  <TAB> <description>: the model with that edit applied must
-;;                  violate the invariant (the check is not vacuous).
-;;
-;; Every quint run is one job on SPEC_JOBS slots (default: online CPUs). The
-;; `holds` rows of one main module share `quint run --invariants ...` (and are
-;; re-run one by one only if that fails); each `violated` row needs its own
-;; run, since simulation stops at the first counterexample. A `holds` group is
-;; split into SPEC_SHARDS runs (default 1) of SAMPLES/SHARDS samples with seeds
-;; SEED, SEED+1, ...: the same sample budget, split across processes (useful
-;; only when there are idle cores). `holds` work is queued first; output is in
-;; checks.tsv order.
-;;
-;; Simulation uses quint's Rust backend (SPEC_BACKEND, default rust; the
-;; nixpkgs quint ships the evaluator, so nothing is downloaded). A dir with a
-;; verify.tsv is a proof model whose holds rows verify-spec proves, so
-;; check-spec only smoke-tests them with SPEC_PROOF_SAMPLES (default 2000).
-;; A fix<issue> instance only shows that one fix flips its own rows, so its
-;; holds rows also get SPEC_FIX_SAMPLES (default 2000); `fixed`, `current`,
-;; and the design instances keep the full SPEC_SAMPLES, split over
-;; SPEC_FIXED_SHARDS (default 2) seeds for fixed/proposed*.
-;;
-;; Env: QUINT (default quint), SPEC_SAMPLES, SPEC_STEPS, SPEC_SEED, SPEC_JOBS,
-;;      SPEC_SHARDS, SPEC_FIXED_SHARDS, SPEC_BACKEND, SPEC_PROOF_SAMPLES,
-;;      SPEC_FIX_SAMPLES, SPEC_TYPECHECK (1 typechecks every model first),
-;;      SPEC_MUTANTS (1 runs mutants.tsv), SPEC_SIMULATE_VIOLATED (1 simulates
-;;      witnessed violated rows too); `make check-spec-full` sets the last two
-;;      and SPEC_SAMPLES=20000.
-
+;; Simulate the checks.tsv obligations of explicit generated-model directories.
+;; Each directory must contain model.qnt and a nonempty checks.tsv.
+;; Rows specify a main module, invariant and holds or violated expectation.
+;; Environment variables SPEC_SAMPLES, SPEC_STEPS, SPEC_JOBS, SPEC_SHARDS,
+;; SPEC_BACKEND and QUINT control simulation; SPEC_MUTANTS enables mutants.tsv.
 
 (local proc (require :verification.lib.proc))
 (local {: env : q} proc)
@@ -191,16 +143,16 @@
            nil)})
 
 (fn mutant-job [slot dir cols]
-  "The model with one sed edit applied (on a copy of spec/) must violate the
+  "The model with one sed edit applied to a temporary copy must violate the
    named invariant."
   (let [[file edit main inv desc] cols
         tmp (proc.mktemp-dir :fen-spec-mutant)
-        target (.. tmp "/" dir "/" file)]
-    {:cmd (.. "cp -R spec " (q (.. tmp :/spec)) " && sed -e " (q edit) " "
+        target (.. tmp "/model/" file)]
+    {:cmd (.. "cp -R " (q dir) " " (q (.. tmp :/model)) " && sed -e " (q edit) " "
               (q (.. dir "/" file)) " > " (q target) " && if cmp -s "
               (q (.. dir "/" file)) " " (q target)
               "; then echo FEN-MUTANT-UNCHANGED; exit 0; fi; "
-              (quint-run (.. tmp "/" dir :/model.qnt) main
+              (quint-run (.. tmp :/model/model.qnt) main
                          (.. "--invariant=" (q inv))))
      :done (fn [_ log]
              (proc.rm-rf tmp)
@@ -280,13 +232,19 @@
 ;; ----- Driver -------------------------------------------------------------
 
 (fn spec-dirs [args]
-  (let [given (if (< 0 (length args)) args
-                  (proc.lines "for d in spec/core/*/ spec/core/*/proofs/*/ spec/*/ spec/*/proofs/*/; do echo \"$d\"; done"))]
-    (icollect [_ d (ipairs given)]
-      (let [dir (string.gsub d "/$" "")]
-        (when (and (proc.exists? (.. dir :/model.qnt))
-                   (proc.exists? (.. dir :/checks.tsv)))
-          dir)))))
+  (when (= 0 (length args))
+    (io.stderr:write "error: provide at least one generated model directory\n")
+    (os.exit 2))
+  (icollect [_ d (ipairs args)]
+    (let [dir (string.gsub d "/+$" "")]
+      (each [_ file (ipairs [:model.qnt :checks.tsv])]
+        (when (not (proc.read (.. dir "/" file)))
+          (io.stderr:write (.. "error: cannot read " dir "/" file "\n"))
+          (os.exit 2)))
+      (when (= 0 (length (tsv-rows (.. dir :/checks.tsv))))
+        (io.stderr:write (.. "error: no checks in " dir "/checks.tsv\n"))
+        (os.exit 2))
+      dir)))
 
 (fn plan [dir slots front back]
   "Append `dir`'s result slots to `slots` and its jobs to `front` (holds-class
@@ -336,10 +294,11 @@
     total))
 
 (fn main [args]
+  (local dirs (spec-dirs args))
   (when (not (proc.ok? (.. "command -v " (q QUINT) " >/dev/null 2>&1")))
     (io.stderr:write "error: quint not found (use nix develop, or QUINT=...)\n")
     (os.exit 127))
-  (var dirs (spec-dirs args))
+  (var dirs dirs)
   (var fail 0)
   (var total 0)
   ;; Optional typecheck pass, for a clean error; every run typechecks anyway.

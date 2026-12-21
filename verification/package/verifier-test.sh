@@ -35,6 +35,25 @@ case "$1" in
       [ -s "saved model/$name" ] || fail "no $name"
     done
     grep -F 'inv_bounded' "saved model/model.qnt" >/dev/null || fail "wrong model"
+    # Private runners must reject omitted or incomplete generated directories,
+    # even when a separate valid directory is also supplied.
+    root="$prefix/libexec/lemma-machines"
+    fennel_path="$root/?.fnl;$root/hosts/fennel/src/?.fnl"
+    for helper in check verify; do
+      runner="$root/verification/quint/scripts/$helper.fnl"
+      rejected env FENNEL_PATH="$fennel_path" fennel "$runner"
+      expect "provide at least one generated model directory"
+      rejected env FENNEL_PATH="$fennel_path" fennel "$runner" "saved model" missing
+      expect "missing/model.qnt"
+      mkdir "$work/incomplete-$helper"
+      cp "saved model/model.qnt" "$work/incomplete-$helper/model.qnt"
+      rejected env FENNEL_PATH="$fennel_path" fennel "$runner" "$work/incomplete-$helper"
+      case "$helper" in check) manifest=checks.tsv ;; verify) manifest=verify.tsv ;; esac
+      expect "$work/incomplete-$helper/$manifest"
+      : > "$work/incomplete-$helper/$manifest"
+      rejected env FENNEL_PATH="$fennel_path" fennel "$runner" "$work/incomplete-$helper"
+      expect "no "
+    done
     "$verify" --generate-only ticks.fnl "my bounds.fnl" >stdout.qnt 2>"$log"
     cmp stdout.qnt "saved model/model.qnt" || fail "generation to stdout differs"
     rejected env QUINT=missing-quint "$verify" ticks.fnl "my bounds.fnl"
