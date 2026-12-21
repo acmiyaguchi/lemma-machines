@@ -1,7 +1,7 @@
 # Running the same machine in Hy and Fennel
 
 Use uv for the Python side.
-[pyproject.toml](pyproject.toml) requires Python 3.15 or newer, [.python-version](.python-version) selects 3.15 by default and [uv.lock](uv.lock) pins Hy 1.3.1.
+[pyproject.toml](pyproject.toml) requires Python 3.12 or newer, [.python-version](.python-version) selects 3.15 by default and [uv.lock](uv.lock) pins Hy 1.3.1.
 The following commands were tested on CPython 3.15.3.
 Use a recent uv with a stable 3.15 interpreter in its download catalog or supply an installed interpreter with `--python`.
 

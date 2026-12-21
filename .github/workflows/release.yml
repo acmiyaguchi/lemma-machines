@@ -1,0 +1,43 @@
+# A version tag repeats the push checks, then publishes one package per language.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: nix develop .#typescript -c sh scripts/release.sh "${GITHUB_REF_NAME#v}"
+      - run: nix develop .#typescript -c sh scripts/release-test.sh
+      - run: |
+          awk -v v="${GITHUB_REF_NAME#v}" '/^## / { on = ($2 == v); next } on' CHANGELOG.md > notes.md
+          echo "See [how to install each package](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/releases.md)." >> notes.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: |
+            dist/
+            notes.md
+          if-no-files-found: error
+  # Only this job can write, and it runs nothing from the repository.
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

@@ -45,8 +45,12 @@ def main():
         sys.stdout.write(write("trace", result, m))
 
 
-if __name__ == "__main__":
+def run():
     try:
         main()
     except (ValueError, OSError, SyntaxError, AssertionError) as error:
         sys.exit(str(error))
+
+
+if __name__ == "__main__":
+    run()

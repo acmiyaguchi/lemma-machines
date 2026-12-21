@@ -1,4 +1,5 @@
 result
+dist/
 result-*
 .DS_Store
 .quint/

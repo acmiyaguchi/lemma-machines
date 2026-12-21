@@ -1,0 +1,13 @@
+{
+  "name": "lemma-machines",
+  "version": "0.1.0",
+  "description": "State machines written as typed declarations and compiled to standalone CommonJS modules",
+  "license": "MIT",
+  "repository": "github:acmiyaguchi/lemma-machines",
+  "private": true,
+  "bin": { "lemma-ts": "lemma-ts.cjs" },
+  "types": "machine.d.ts",
+  "files": ["*.cjs", "*.py", "lemma/*.py", "machine.d.ts"],
+  "engines": { "node": ">=22" },
+  "peerDependencies": { "typescript": "^5.9.0" }
+}

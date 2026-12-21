@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased (0.1.0)
+## 0.1.0
 
-This will be the first tagged version.
+This is the first tagged version.
 
 - Machines have outputs, fixed ranges, arrays, `let`, `choose` and a checked step.
 - `*` with a constant, `min`, `max`, `count` and `first` are available in expressions.
@@ -12,6 +12,7 @@ This will be the first tagged version.
 - Hy and TypeScript accept every form of the language.
 - The Python backend generates Python source instead of Hy forms.
 - `:stop-outside` checks a policy whose runs can leave the finite domain.
+- Each release has a [package for each language](docs/releases.md).
 - `lemma-check` checks invariants, companion properties and refinement without a solver.
 
 ## What stays compatible

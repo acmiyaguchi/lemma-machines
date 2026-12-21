@@ -107,6 +107,9 @@ Use `nix develop -c make examples-tlc` for the first four reference comparisons 
 
 ## Use it from another project
 
+Each release has a [package for Fennel, Hy and TypeScript](docs/releases.md).
+You can also install from a checkout, as below.
+
 In the Nix development shell, run `make install PREFIX="$HOME/.local"` from this checkout.
 Include the installed [GNU Make rule](hosts/fennel/package/build.mk.in) in the consumer's Makefile.
 

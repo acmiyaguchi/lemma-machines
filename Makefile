@@ -142,6 +142,14 @@ proofs:
 	  '(builtins.getFlake (toString ./.)).inputs.nixpkgs.legacyPackages.$${builtins.currentSystem}.lean4' \
 	  -c sh -ec 'for file in proofs/*.lean; do lean -DwarningAsError=true "$$file"; done'
 
+# One package per language in dist/, then each one installed away from here.
+.PHONY: dist check-dist
+dist:
+	sh scripts/release.sh
+
+check-dist: dist
+	sh scripts/release-test.sh
+
 .PHONY: verify verify-tlc check-spec-tlc
 SOURCE ?= $(MACHINE)/machine.fnl
 SPEC ?= $(MACHINE)/verify.fnl

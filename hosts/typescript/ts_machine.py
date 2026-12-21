@@ -95,7 +95,7 @@ def main():
     for name, help_text in [("export", "write canonical IR"), ("emit", "write a CommonJS module"),
                             ("build", "write a CommonJS module and matching declarations")]:
         command = commands.add_parser(name, help=help_text)
-        command.add_argument("source", type=Path, nargs="?", default=COUNTER,
+        command.add_argument("source", type=Path, nargs="?" if COUNTER.exists() else None, default=COUNTER,
                              help="trusted TypeScript machine declaration")
         if name == "build":
             command.add_argument("directory", type=Path)

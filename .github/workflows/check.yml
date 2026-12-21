@@ -1,15 +1,17 @@
-# Fast checks on every push. Solver checks run weekly or on request.
+# Fast and host checks on every push. Solver checks run weekly or on request.
 name: check
 on:
   push:
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
+  workflow_call:
   schedule:
     - cron: "17 6 * * 1"
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  group: check-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 jobs:
   fast:
@@ -20,9 +22,26 @@ jobs:
       matrix:
         target: [test, check-machine-fixtures, check-package, examples]
     steps:
-      - uses: actions/checkout@v4
-      - uses: cachix/install-nix-action@v31
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
       - run: nix develop -c make ${{ matrix.target }}
+  # The Hy and TypeScript checks need uv, which the Nix shell leaves out.
+  hosts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: portable, shell: default }
+          - { target: typescript-check, shell: typescript }
+          - { target: typescript-consumer, shell: typescript }
+          - { target: check-dist, shell: typescript }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: nix develop .#${{ matrix.shell }} -c make ${{ matrix.target }}
   solvers:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -30,8 +49,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [models, tlc, check-spec-tlc, check-package-models, correspondence]
+        target: [models, tlc, check-spec-tlc, check-package-models, correspondence, verify-tlc, proofs,
+                 examples-tlc, portable-models]
+        shell: [default]
+        include:
+          - { target: typescript-models, shell: typescript }
+          - { target: turn-correspondence, shell: typescript }
+          - { target: chord-alloy, shell: alloy }
     steps:
-      - uses: actions/checkout@v4
-      - uses: cachix/install-nix-action@v31
-      - run: nix develop -c make ${{ matrix.target }}
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: nix develop .#${{ matrix.shell }} -c make ${{ matrix.target }}
