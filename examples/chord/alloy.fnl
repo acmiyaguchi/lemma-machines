@@ -4,11 +4,11 @@
 (local fennel (require :fennel))
 (set fennel.path (.. "./src/?.fnl;./?.fnl;" fennel.path))
 (set fennel.macro-path (.. "./src/?.fnl;" fennel.macro-path))
-(local history (require :examples.chord.history))
+(local history (require :examples.chord.traces.history))
 (local network (require :examples.chord.network))
-(local protocol (require :examples.chord.protocol))
+(local protocol (require :examples.chord.machine))
 (local lib (require :examples.lib))
-(local topology (require :examples.chord.topology))
+(local topology (require :examples.chord.contract))
 
 (fn output [file]
   (let [f (assert (io.open (.. (assert (. arg 1)) "/" file ".als") :a))]

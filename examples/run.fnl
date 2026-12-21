@@ -4,6 +4,6 @@
 (set fennel.macro-path (.. "./src/?.fnl;" fennel.macro-path))
 (each [_ name (ipairs (if (> (length arg) 0) arg [:queens :commit :klotski :paxos :chord]))]
   (let [start (os.clock)
-        example (require (.. "examples." name))]
+        example (require (if (= name :turn) :examples.turn.run (= name :chord) :examples.chord.main (.. "examples." name)))]
     (example.run)
     (print (string.format "%s %.3fs CPU" name (- (os.clock) start)))))

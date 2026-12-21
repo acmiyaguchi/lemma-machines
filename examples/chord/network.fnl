@@ -2,8 +2,8 @@
 ;; lists, failure detection and pending work. The scheduler chooses when
 ;; to start a query and when a saved operation gets its next turn.
 (local lib (require :examples.lib))
-(local history (require :examples.chord.history))
-(local topology (require :examples.chord.topology))
+(local history (require :examples.chord.traces.history))
+(local topology (require :examples.chord.contract))
 (local M {})
 
 (fn M.check [s r]

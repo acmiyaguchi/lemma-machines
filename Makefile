@@ -1,4 +1,4 @@
-TESTS ?= tests spec/machines
+TESTS ?= tests spec/machines examples/chord
 
 # Source installation layout: the macro module and its compile-time
 # dependencies, as .fnl sources under the LuaRocks-style Lua module tree.

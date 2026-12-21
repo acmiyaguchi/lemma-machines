@@ -2,8 +2,9 @@
 ;; tagged inputs. Each tag selects its peer and, on join, its contact.
 ;; Zero means no pointer. A nonzero first successor means membership.
 (local lib (require :examples.lib))
+(local domain (require :examples.chord.domain))
 (local M {})
-(local slots [:head :backup :tail])
+(local slots domain.slots)
 
 ;; Build expressions in the machine language. A dynamic lookup expands to
 ;; one pure helper call over the fixed-size vector of peer fields.
@@ -20,15 +21,7 @@
   (form :and (table.unpack (fcollect [i 1 n] (predicate i)))))
 
 (fn ring [b n r initial]
-  ;; Set up an ideal clockwise ring and leave all other IDs unused.
-  (let [size (length initial)]
-    (for [i 1 n]
-      (let [index (accumulate [idx nil k id (ipairs initial)] (if (= id i) k idx))]
-        (fn neighbor [offset]
-          (if (and index (or (> size 1) (= offset 1)))
-              (. initial (+ 1 (% (+ (- index 1) offset) size))) 0))
-        (for [k 1 r] (b.field (.. (. slots k) i) (neighbor k) 0 n))
-        (b.field (.. :pred i) (neighbor -1) 0 n))))
+  (domain.ring b n r initial)
   (b.emit "(defn between [lo int x int hi int]
              (if (< lo hi) (and (< lo x) (< x hi)) (or (< lo x) (< x hi))))")
   (b.emit "(defn read-peer [id int %s] (if %s 0))"
@@ -50,8 +43,7 @@
   (let [n 4
         b (lib.machine :chord-original)
         (get live clear) (ring b n 2 (if ?singleton [1] [1 3]))]
-    (b.field :sender 0 0 n)
-    (b.field :target 0 0 n)
+    (domain.original-transport b n)
     (for [i 1 n]
       (let [a (get :head i)
             d (get :backup i)
@@ -99,7 +91,7 @@
   (let [n (+ r 2)
         b (lib.machine (.. "chord-corrected-" r))
         (get live clear) (ring b n r (if (= r 2) [1 3 4] [1 3 4 5]))]
-    (for [i 1 n] (b.field (.. :mail i) 0 0 (* n 2)))
+    (domain.corrected-transport b n)
     (b.emit "(defn unskipped [id int owner int a int b int %s]
                 (and (not (between owner id a)) (not (between a id b)) %s))"
             (if (= r 3) "c int" "") (if (= r 3) "(not (between b id c))" ""))

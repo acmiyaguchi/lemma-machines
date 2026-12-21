@@ -1,10 +1,10 @@
 ;; Reproduce the original split, search for smaller witnesses, then
 ;; check structural safety and exercise delayed delivery under the fix.
 (local lib (require :examples.lib))
-(local history (require :examples.chord.history))
+(local history (require :examples.chord.traces.history))
 (local network (require :examples.chord.network))
-(local protocol (require :examples.chord.protocol))
-(local topology (require :examples.chord.topology))
+(local protocol (require :examples.chord.machine))
+(local topology (require :examples.chord.contract))
 (local M {})
 
 (fn published [singleton pair]
