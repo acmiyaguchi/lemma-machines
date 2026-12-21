@@ -71,6 +71,42 @@ Neither phenomenon occurs at these bounds.
 The checker trusts the elaborator, finite domain construction, record comparison and the host runtimes.
 A shared front-end mistake can survive every comparison, so keep the independent fixtures and source mutants.
 
+## Direct refinement and state projection
+
+The [finite refinement checker](../verification/correspondence/refinement.fnl) observes successful initialization and completed calls.
+Run `nix develop -c make test TESTS=verification/correspondence/refinement_test.fnl` for the [worked checks](../verification/correspondence/refinement_test.fnl).
+
+`direct(src, bounds)` checks compiled Lua against the reference interpreter under the identity mapping on records.
+Each successful concrete initialization must produce the corresponding abstract state.
+For each reachable record and input it compares the enabled names, selected action, rejection and successor, plus observable changes to caller data.
+This agreement is stronger than one-way inclusion on the compared finite decisions.
+Under the caller and arithmetic assumptions above, induction on accepted calls gives inclusion of finite execution prefixes.
+This is translation validation for those declarations and domains.
+It leaves the compiler theorem and host effects open.
+
+For different representations, build two finite graphs with `relation(src, bounds)` and pass them to `project(concrete, abstract, state, label)`.
+The two pure mapping functions in the test hide preparation and project publication to a single abstract step.
+
+```fennel
+(fn state [s] {:ready s.done})
+(fn label [input action]
+  (if (= input.type :commit) (values {:type :finish} :complete) :internal))
+```
+
+Every projected concrete root must be an abstract root.
+Each visible input record and selected action must label an abstract edge with the projected endpoints.
+An internal edge must preserve the entire projected state.
+Failure returns the reason and a concrete replay trace.
+The projection check covers accepted edges and permits extra abstract choices.
+Use the direct check when rejected calls and their diagnostics are observable.
+
+Safety refinement alone allows the concrete worker to spin forever while its abstract state remains unchanged.
+The test finds that loop and rules it out with weak fairness on commit.
+To transfer liveness, every admissible concrete execution must project to an execution allowed by the abstract scheduling and delivery assumptions.
+In particular, infinite hidden work must not starve required visible progress.
+The [Chord overwrite loop](../examples/chord/README.md#convergence-after-churn) preserves legal steps and strong tag fairness while starving delivery of an individual notification.
+The [delivery observer](../examples/chord/delivery.fnl) distinguishes which occurrence was replaced.
+
 ## Reproduce
 
 ```sh

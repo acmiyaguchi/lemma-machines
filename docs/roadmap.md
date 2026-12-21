@@ -21,7 +21,8 @@ For any further host experiment, use the boundary probe and the shared cases bef
 ## Scheduled protocols
 
 The [Chord example](../examples/chord/README.md) checks structural safety during churn and finds recovery paths from every reachable state at two bounds.
-The next question for progress is which delivery and scheduling assumptions suffice for every fair execution to converge.
+The [M9 checks](https://github.com/acmiyaguchi/lemma-machines/milestone/11) distinguish convergence under serialized maintenance from starvation under strong tag fairness.
+Investigate weaker delivery and scheduling assumptions that still suffice for convergence.
 Keep that question separate from the existence of a repair path and from replay of one schedule.
 
 See the [research journal](research-journal.md) for the findings and the [issue tracker](https://github.com/acmiyaguchi/lemma-machines/issues) for actionable work.

@@ -291,6 +291,8 @@ A Lua state that violates an invariant is not detected at run time.
 
 ### Finite progress checks
 
+[Finite refinement](preservation.md#direct-refinement-and-state-projection) compares the results of completed calls under identity or explicit state and label mappings.
+
 Write `defenvironment`, `defproperty` and `verify` in a separate [verification companion](verification-grammar.md).
 Run `nix develop -c make verify` for native checking and `nix develop -c make verify-tlc` for comparison with TLC.
 State properties use the invariant expression scope plus temporal operators.

@@ -60,6 +60,7 @@ The determinism check detects overlaps even when two actions produce identical s
 
 The [conformance suite](conformance/README.md) compares canonical exports, selected actions, failures and successors.
 For the [counter](examples/counter/README.md) and [turn](examples/turn/README.md), the runtime comparisons cover all 168 and 2,279 reachable queries respectively within their declared domains.
+The [finite refinement checks](docs/preservation.md#direct-refinement-and-state-projection) compare completed calls and allow hidden steps that preserve a declared projection.
 The [preservation contract](docs/preservation.md) explains when this evidence transfers to an application.
 
 ## Check the evidence
@@ -132,6 +133,7 @@ Model proofs cover the chosen domains and assumptions.
 The [Fennel verification grammar](docs/verification-grammar.md) supports finite temporal checks under explicit scheduling and fairness assumptions.
 Transition properties cover accepted steps, so a separate contract is needed to require acceptance.
 Nested temporal formulas can require exponentially many states.
+Finite safety refinement leaves progress under the caller’s scheduler open.
 Compiler correctness, host effects and general liveness remain open.
 The [Lean proofs](docs/preservation.md#mechanized-proofs) cover a small stack compiler and handwritten counter definitions.
 The project originated in [fen](https://github.com/acmiyaguchi/fen/tree/f178cbff62e47bb05a7081be3b78a2abf03700eb) under the [MIT license](LICENSE) and runs independently of that checkout.
