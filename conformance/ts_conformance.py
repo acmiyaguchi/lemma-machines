@@ -7,6 +7,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 import cases
+import comparison
 import conformance
 import elaboration
 import observations
@@ -46,7 +47,7 @@ def caught(work, machine, trace, code, label, field, event, witness=None):
     module.write_text(code)
     actual = ts_replay.replay(module, machine, trace)
     try:
-        ts_replay.check(machine, trace, actual, label, COMMAND)
+        comparison.check(machine, trace, actual, label, COMMAND)
     except AssertionError as exc:
         lines = str(exc).splitlines()
         codec.require(lines[0] == f"{label} event {event}: first difference at {field}", str(exc))
@@ -153,7 +154,7 @@ def check(work, case):
     if case == "counter":
         subprocess.run(["node", TS / "test.cjs", module], check=True)
     actual = ts_replay.replay(module, machine, expected)
-    ts_replay.check(machine, expected, actual, case, COMMAND)
+    comparison.check(machine, expected, actual, case, COMMAND)
     print(f"{case} TypeScript → JavaScript: {len(expected['events'])} handwritten observations match")
     wrong = controls(work, case, source, machine, expected)
     if case in ("counter", "turn"):

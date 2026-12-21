@@ -1,6 +1,7 @@
 """Independent test domains for exhaustive replay. Never derive them from the export."""
 from itertools import product
 
+import comparison
 import conformance
 from lemma import codec
 from lemma.runtime import replay as python_replay
@@ -100,7 +101,7 @@ def relation(work, case, path, machine, module, command):
     python = python_replay(machine, trace)
     js = ts_replay.replay(module, machine, trace)
     for name, actual in [("portable Lua", lua), ("Python", python), ("JavaScript", js)]:
-        ts_replay.check(machine, trace, actual, f"{case} {name}", command)
+        comparison.check(machine, trace, actual, f"{case} {name}", command)
         print(f"{case} {name}: {len(trace['events'])} native observations match")
     if case == "turn":
         check_coverage_controls(trace)

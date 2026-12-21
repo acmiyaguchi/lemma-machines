@@ -14,3 +14,12 @@ def source(case, extension):
         directory = "tutorial" if case == "counter" else "turn"
         return ROOT / "spec/machines" / directory / "machine.fnl"
     return ROOT / (CASES[case] + "." + extension)
+
+
+def finite_paths(machine):
+    """Locate the native source and bounds for a named finite model."""
+    names = {"capped-counter": "counter", "turn-policy": "turn"}
+    if machine not in names:
+        raise ValueError(f"no finite domain for {machine}")
+    native = source(names[machine], "fnl")
+    return native, native.with_name("domain.fnl")

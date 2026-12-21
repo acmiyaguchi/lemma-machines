@@ -23,6 +23,10 @@ SOURCES = {case: cases.source(case, "fnl") for case in cases.CASES}
 
 
 def bridge(*args):
+    if args[0] in ("relation", "counter-relation", "models"):
+        machine = codec.read("ir", Path(args[1]).read_text())
+        native, domain = cases.finite_paths(machine["name"])
+        args = (*args, *(["-"] if len(args) == 2 else []), native, domain)
     return subprocess.check_output([FENNEL, "conformance/bridge.fnl", *args], cwd=ROOT, text=True)
 
 
