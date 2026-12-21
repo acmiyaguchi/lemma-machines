@@ -8,8 +8,8 @@ import sys
 from lemma import codec, schema
 
 HERE = Path(__file__).resolve().parent
-TS = HERE / "typescript"
-COUNTER = HERE / "machines/counter.ts"
+TS = HERE
+COUNTER = HERE.parent.parent / "examples/counter/machine.ts"
 
 
 def capture(source):
@@ -94,7 +94,7 @@ def main():
     elif args.command == "emit":
         sys.stdout.write(emit(machine))
     else:
-        build(machine, args.directory / (args.source.stem + ".cjs"))
+        build(machine, args.directory / ((args.source.parent.name if args.source.stem == "machine" else args.source.stem) + ".cjs"))
 
 
 if __name__ == "__main__":

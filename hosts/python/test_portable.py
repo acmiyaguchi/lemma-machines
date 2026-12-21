@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import hy
 
+import cases
 import observations
 from lemma.backend import Failure, Machine
 from lemma.codec import MIN, MAX, encode, read, strip_locations, write
@@ -14,7 +15,7 @@ from lemma.runtime import compare, replay
 
 
 def load(case):
-    source = Path(f"machines/{case}.hy")
+    source = cases.source(case, "hy")
     return parse(source.read_text(), str(source))
 
 
@@ -34,10 +35,10 @@ class CodecTests(unittest.TestCase):
                 encode(v)
 
     def test_canonical_and_data_only(self):
-        trace = Path("fixtures/counter.trace").read_text()
+        trace = (cases.ROOT / "ir/fixtures/traces/counter.trace").read_text()
         m = load("counter")
         self.assertEqual(read("trace", trace, m), observations.counter())
-        for bad in (Path("fixtures/invalid.trace").read_text(),
+        for bad in ((cases.ROOT / "ir/fixtures/traces/invalid.trace").read_text(),
                     trace.replace(" 1 ", " 2 ", 1), trace + " ", trace + trace,
                     trace.replace("(seq 3)", "(seq 03)", 1),
                     trace.replace('("events"', '("events" false) ("events"', 1),
@@ -75,7 +76,7 @@ class CodecTests(unittest.TestCase):
 
 class FrontendTests(unittest.TestCase):
     def test_no_evaluation(self):
-        source = Path("machines/probe.hy").read_text()
+        source = cases.source("probe", "hy").read_text()
         with patch("builtins.print") as sentinel:
             for replacement in ('(print "oops")', "input.missing", "(+ True 1)", "(= True 1)",
                                 "(and 0 True)", '(or "" False)', "(later)", "state.a"):
@@ -97,7 +98,7 @@ class FrontendTests(unittest.TestCase):
         self.assertEqual(machine.step(machine.initial(), {"type": "tick"}), {"n": 1})
 
     def test_guard_change_survives_stripping(self):
-        text = Path("machines/counter.hy").read_text()
+        text = cases.source("counter", "hy").read_text()
         a = strip_locations(parse(text))
         b = strip_locations(parse(text.replace("(< input.by", "(<= input.by")))
         self.assertNotEqual(write("ir", a), write("ir", b))

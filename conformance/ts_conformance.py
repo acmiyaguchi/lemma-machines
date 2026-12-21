@@ -6,6 +6,7 @@ import re
 import subprocess
 from tempfile import TemporaryDirectory
 
+import cases
 import conformance
 import elaboration
 import observations
@@ -57,9 +58,9 @@ def caught(work, machine, trace, code, label, field, event, witness=None):
     raise AssertionError(f"surviving {label} mutant")
 
 
-def controls(work, source, machine, expected):
+def controls(work, case, source, machine, expected):
     code = emit(machine)
-    if source.stem == "clear":
+    if case == "clear":
         wrong = deepcopy(machine)
         wrong["actions"].reverse()
         actual = caught(work, machine, expected, emit(wrong), "reversed actions", "enabled", 2)
@@ -76,7 +77,7 @@ def controls(work, source, machine, expected):
                 codec.require("TypeError: Cannot assign to read only property" in str(exc), str(exc))
             else:
                 raise AssertionError(f"accepted caller mutation of {target}")
-    elif source.stem == "counter":
+    elif case == "counter":
         for expr, reason in [
             ("state.count += input.by", "unsupported operator +="),
             ("state.count++", "unsupported expression"),
@@ -93,7 +94,7 @@ def controls(work, source, machine, expected):
         unsafe = edit(code, "checked(a(env) - b(env))", "BigInt.asIntN(64, a(env) - b(env))")
         actual = caught(work, machine, expected, unsafe, "wrapping arithmetic", "enabled", 16)
         codec.require(actual["events"][15]["action"] == "add-to-limit", "wrong overflow witness")
-    elif source.stem == "probe":
+    elif case == "probe":
         reject(work, source, "input.keep ? false : undefined", "input.keep ? false : 1n", "not assignable")
         reject(work, source, "defaultValue(input.v, state.a + 1n)", "input.v ?? (state.a + 1n)",
                "unsupported operator ??")
@@ -103,7 +104,7 @@ def controls(work, source, machine, expected):
         sequential = edit(code, "assign ? assign(env)",
                           "assign ? assign({ ...env, state: { ...env.state, ...Object.fromEntries(result) } })")
         caught(work, machine, expected, sequential, "sequential swap", "post.b", 2)
-    elif source.stem == "turn":
+    elif case == "turn":
         reject(work, source, '"cap?"?: boolean;', '"disabled?"?: boolean;', "duplicate or reserved field")
         reject(work, source, 'name: "reply-error"', 'name: "tools?"', "duplicate or empty declaration tools?")
         reject(work, source, 'name: "reply-poll"', 'name: "reply-error"', "duplicate or empty declaration")
@@ -130,11 +131,11 @@ def turn_controls(work, path, machine, trace, wrong):
 
 
 def check(work, case):
-    source = HERE / f"machines/{case}.ts"
+    source = cases.source(case, "ts")
     path = work / f"{case}-TypeScript.ir"
     path.write_text(capture(source))
     machine = codec.read("ir", path.read_text())
-    hy = source.with_suffix(".hy")
+    hy = cases.source(case, "hy")
     originals = list(conformance.pair(work, case, conformance.SOURCES[case], parse(hy.read_text(), str(hy))))
     for origin, _, original in originals:
         codec.require(codec.write("ir", codec.strip_locations(machine)) ==
@@ -154,7 +155,7 @@ def check(work, case):
     actual = ts_replay.replay(module, machine, expected)
     ts_replay.check(machine, expected, actual, case, COMMAND)
     print(f"{case} TypeScript → JavaScript: {len(expected['events'])} handwritten observations match")
-    wrong = controls(work, source, machine, expected)
+    wrong = controls(work, case, source, machine, expected)
     if case in ("counter", "turn"):
         trace = ts_coverage.relation(work, case, path, machine, module, COMMAND)
         if case == "turn":

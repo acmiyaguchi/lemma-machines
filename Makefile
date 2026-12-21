@@ -86,26 +86,26 @@ chord-alloy:
 
 .PHONY: portable portable-models
 portable:
-	cd portable && uv run --locked python -m unittest -v
-	cd portable && uv run --locked python conformance.py $(CASE)
+	cd hosts/python && PYTHONPATH=.:../../conformance uv run --locked python -m unittest -v
+	cd hosts/python && PYTHONPATH=.:../../conformance uv run --locked python ../../conformance/conformance.py $(CASE)
 
 portable-models:
-	sh portable/models.sh
+	sh conformance/models.sh
 
 .PHONY: typescript typescript-check typescript-models turn-correspondence typescript-consumer
 typescript: typescript-check typescript-consumer typescript-models turn-correspondence
 
 typescript-check:
-	cd portable && uv run --locked python -u ts_conformance.py $(CASE)
+	cd hosts/python && PYTHONPATH=.:../../conformance:../typescript uv run --locked python -u ../../conformance/ts_conformance.py $(CASE)
 
 typescript-models:
-	cd portable && uv run --locked python -u ts_models.py counter
+	cd hosts/python && PYTHONPATH=.:../../conformance:../typescript uv run --locked python -u ../../conformance/ts_models.py counter
 
 turn-correspondence:
-	cd portable && uv run --locked python -u ts_models.py turn
+	cd hosts/python && PYTHONPATH=.:../../conformance:../typescript uv run --locked python -u ../../conformance/ts_models.py turn
 
 typescript-consumer:
-	sh portable/typescript/consumer.sh
+	sh hosts/typescript/consumer.sh
 
 .PHONY: correspondence
 correspondence:

@@ -4,7 +4,7 @@
 (set f.path (.. "./src/?.fnl;./?.fnl;" f.path))
 (set f.macro-path (.. "./src/?.fnl;" f.macro-path))
 (local wire (require :lemma-machines.wire))
-(local backend (require :portable.lua))
+(local backend (require :hosts.fennel.lua))
 (local runner (require :spec.machines.fixtures.runner))
 (local interp (require :spec.machines.interpreter))
 (local diff (require :spec.machines.differential))

@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 
+import cases
 import elaboration
 import observations
 from lemma import codec
@@ -18,16 +19,11 @@ from lemma.runtime import boards, compare, replay
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 FENNEL = os.getenv("FENNEL", "fennel")
-SOURCES = {
-    "clear": "portable/machines/clear.fnl",
-    "counter": "spec/machines/tutorial/machine.fnl",
-    "turn": "spec/machines/turn/machine.fnl",
-    "probe": "portable/machines/probe.fnl",
-}
+SOURCES = {case: cases.source(case, "fnl") for case in cases.CASES}
 
 
 def bridge(*args):
-    return subprocess.check_output([FENNEL, "portable/bridge.fnl", *args], cwd=ROOT, text=True)
+    return subprocess.check_output([FENNEL, "conformance/bridge.fnl", *args], cwd=ROOT, text=True)
 
 
 def export(work, source):
@@ -76,7 +72,7 @@ def check_trace(work, case, machines, expected, command=None):
 def isolated(work):
     # No repository imports, executable search path, Fennel, Lua or solver.
     isolated_dir = work / "standalone"
-    shutil.copytree(HERE / "lemma", isolated_dir / "lemma", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(ROOT / "hosts/python/lemma", isolated_dir / "lemma", ignore=shutil.ignore_patterns("__pycache__"))
     for case in ("counter", "turn"):
         command = [sys.executable, "-m", "lemma", "replay", f"{case}-Fennel.ir", f"{case}.trace"]
         for artifact in command[-2:]:
@@ -122,7 +118,7 @@ def main():
         codec.require(result.returncode and result.stderr and not result.stdout, "partial export")
         for case, path in SOURCES.items():
             if not args.case or args.case == case:
-                src = HERE / f"machines/{case}.hy"
+                src = cases.source(case, "hy")
                 machines = list(pair(work, case, path, parse(src.read_text(), str(src))))
                 if case == "clear":
                     elaboration.check_clear(machines)

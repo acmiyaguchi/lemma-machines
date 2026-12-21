@@ -5,8 +5,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 node=$(command -v node)
 mkdir "$work/build" "$work/run"
-(cd portable && uv run --locked python ts_machine.py build machines/turn.ts "$work/build")
-cp portable/typescript/consumer.cts "$work/build/"
+(cd hosts/python && PYTHONPATH=.:../typescript:../../conformance uv run --locked python ../typescript/ts_machine.py build ../../examples/turn/machine.ts "$work/build")
+cp hosts/typescript/consumer.cts "$work/build/"
 cd "$work/build"
 set -- --strict --target es2022 --module node16 --lib es2022 --pretty false
 tsc "$@" consumer.cts

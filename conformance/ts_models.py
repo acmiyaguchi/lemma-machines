@@ -6,6 +6,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import time
 
+import cases
 import conformance
 from lemma import codec
 from ts_conformance import OVERLAP, STEERING, source_edit
@@ -27,7 +28,7 @@ def holds(work, name, expected, *options):
 
 
 def check(work, case):
-    source = HERE / f"machines/{case}.ts"
+    source = cases.source(case, "ts")
     path = work / f"{case}.ir"
     path.write_text(capture(source))
     machine = codec.read("ir", path.read_text())
