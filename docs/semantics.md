@@ -1,10 +1,10 @@
 # Typing and evaluating machine expressions
 
-These rules describe the shared Fennel and Hy fragment of [portable IR v1](portable-ir.md).
+These rules describe the shared Fennel and Hy fragment of [portable IR v1](../ir/README.md).
 [Elaboration](elaboration.md) describes the declaration records and the spelling of literals.
-The implementation references are the [Fennel elaborator](../src/lemma-machines/ir.fnl), [Hy reader](../portable/lemma/frontend.py) and [portable checker](../portable/lemma/schema.py).
-The [conformance cases](../portable/README.md#shared-cases) exercise the rules against independent expectations.
-The [TypeScript reader](../portable/typescript/README.md#what-is-captured) lowers its supported syntax to the same typed expressions.
+The implementation references are the [Fennel elaborator](../hosts/fennel/src/lemma-machines/ir.fnl), [Hy reader](../hosts/python/lemma/frontend.py) and [portable checker](../hosts/python/lemma/schema.py).
+The [conformance cases](../hosts/python/README.md#shared-cases) exercise the rules against independent expectations.
+The [TypeScript reader](../hosts/typescript/README.md#what-is-captured) lowers its supported syntax to the same typed expressions.
 In particular, `p ? x : y` evaluates only the selected branch, while `defaultValue(v, fallback)` evaluates both arguments.
 The reader rejects `??` because it would skip the fallback when the option is present.
 
@@ -82,7 +82,7 @@ Two bare absences cannot be compared.
 
 ### Worked type checks
 
-The paired [Fennel](../portable/machines/probe.fnl) and [Hy](../portable/machines/probe.hy) probes declare `keep` only on the `classify` variant.
+The paired [Fennel](../ir/fixtures/probe/machine.fnl) and [Hy](../ir/fixtures/probe/machine.hy) probes declare `keep` only on the `classify` variant.
 
 - In `(if input.keep false nil)`, the condition looks up as `bool`.
   The join `bool ⊔ none = ?bool` inserts `some(false)` and a typed `none`.
@@ -90,7 +90,7 @@ The paired [Fennel](../portable/machines/probe.fnl) and [Hy](../portable/machine
   The Hy spelling `(if input.keep False None)` yields the same tree.
 - In `(if input.keep :yes :no)`, the two singleton branches infer `enum({no,yes})`.
   That enum fits `text : str` without losing the narrower type on the conditional.
-  The [tree checks](../portable/elaboration.py) inspect both complete expressions, including branch types.
+  The [tree checks](../conformance/elaboration.py) inspect both complete expressions, including branch types.
 - Replacing absence with `1` tries `bool ⊔ int` and fails even if the guard is always true on test inputs.
   Replacing `input.keep` with `input.v` fails lookup because `v` belongs to `fallback`.
   Calling `(not state.a)` fails because `a` is an integer.
@@ -157,7 +157,7 @@ See the [observation contract](preservation.md#contract) for the comparison of t
 
 ### Worked evaluations
 
-In the [probe](../portable/machines/probe.hy), bind `input.flag` to `present(false)`.
+In the [probe](../ir/fixtures/probe/machine.hy), bind `input.flag` to `present(false)`.
 The lookup gives `present(false)`, so `some?` yields true.
 For `(default input.flag True)` the two premises yield `present(false)` and true, and the result is false.
 With `input.flag` absent, the same premises yield `absent` and true, so `some?` gives false and `default` gives true.
@@ -176,7 +176,7 @@ The following contexts change which premises are required.
 - On `late` the first guard yields true and the second demands the addition.
   The enabled query fails, but the step returns action `earlier` and a fresh copy of the old state.
 
-The [reference interpreter](../spec/machines/interpreter.fnl), [Lua emitter](../src/lemma-machines/fennel.fnl) and [Hy backend](../portable/lemma/backend.py) implement these operations by different paths.
+The [reference interpreter](../verification/reference/interpreter.fnl), [Lua emitter](../hosts/fennel/src/lemma-machines/fennel.fnl) and [Hy backend](../hosts/python/lemma/backend.py) implement these operations by different paths.
 The [Lean expression proof](../proofs/Preservation.lean) covers only its own mathematical integer and boolean fragment.
 
 ## Arithmetic profiles
@@ -187,8 +187,8 @@ For the mathematical result `z` of each addition or subtraction, the profile sup
 | Profile | Result at each operation | Where it applies |
 | --- | --- | --- |
 | Mathematical | `z` | Specification, Quint integers and the integer fragment in Lean |
-| Checked signed 64-bit | `z` when `L ≤ z ≤ M`, otherwise `evaluation` | [Portable Lua](../portable/lua.fnl), [Python](../portable/lemma/backend.py) and [JavaScript](../portable/typescript/runtime.cjs) |
-| Native Lua 5.4 with 64-bit integers | `L + ((z − L) mod 2⁶⁴)` | [Default macro](../src/lemma-machines/macros.fnl) and default interpreter on integer operands |
+| Checked signed 64-bit | `z` when `L ≤ z ≤ M`, otherwise `evaluation` | [Portable Lua](../hosts/fennel/lua.fnl), [Python](../hosts/python/lemma/backend.py) and [JavaScript](../hosts/typescript/runtime.cjs) |
+| Native Lua 5.4 with 64-bit integers | `L + ((z − L) mod 2⁶⁴)` | [Default macro](../hosts/fennel/src/lemma-machines/macros.fnl) and default interpreter on integer operands |
 
 Model bounds restrict which parameters, states and inputs are considered.
 They do not change an integer operator into a saturating operator.
@@ -230,7 +230,7 @@ These behaviors lie outside the typed comparison.
 | Counter in counting mode at count L, limit 1, add 1 | add-below, count L + 1 | evaluation at `1 − L` | add-to-limit, count 1 |
 | Add 1 with an extra field from count 0 at limit 3 | Outside the record domain | malformed | add-below, count 1 |
 
-The [native and checked Lua tests](../tests/profiles_test.fnl) and [portable observations](../portable/observations.py) distinguish wrapping, a skipped branch and eager overflow.
+The [native and checked Lua tests](../hosts/fennel/tests/profiles_test.fnl) and [portable observations](../conformance/observations.py) distinguish wrapping, a skipped branch and eager overflow.
 The counter state at count L is well typed but unreachable from a legal initialization.
 
 ### Sufficient conditions for agreement
@@ -243,7 +243,7 @@ Induction on the evaluation rules gives equal branch decisions and values, using
 This argument concerns the rules and assumes faithful implementations.
 
 For transfer from a finite model, also require corresponding initial states, the same allowed input choices, closure within the explored domain, corresponding labeled steps and a predicate with the same meaning under the state projection.
-For the [counter domain](../spec/machines/tutorial/domain.fnl), counting states have `0 ≤ count < limit ≤ 3`.
+For the [counter domain](../examples/counter/domain.fnl), counting states have `0 ≤ count < limit ≤ 3`.
 The room is between one and three, and the only sum actually stored satisfies `count + by < limit`.
 Reaching the exact boundary takes `add-to-limit` and performs no addition.
 An application supplying larger limits, other strings or negative add amounts needs its own coverage argument even if every operation fits in 64 bits.

@@ -15,7 +15,7 @@ Helpers are pure and can see their typed parameters and earlier helpers. Only ac
 
 ## Canonical data
 
-[wire.fnl](../src/lemma-machines/wire.fnl) writes one ASCII form with one space between adjacent elements and no trailing newline. Read it as data with reader evaluation disabled. The symbols are the envelope and container tags and the boolean tokens `true` and `false`. Map those tokens explicitly if the host reads them as symbols.
+[wire.fnl](../hosts/fennel/src/lemma-machines/wire.fnl) writes one ASCII form with one space between adjacent elements and no trailing newline. Read it as data with reader evaluation disabled. The symbols are the envelope and container tags and the boolean tokens `true` and `false`. Map those tokens explicitly if the host reads them as symbols.
 
 ```text
 document = (lemma-ir 1 machine) | (lemma-trace 1 trace)
@@ -27,7 +27,7 @@ Integers use minimal signed decimal without a plus sign or negative zero. The Fe
 
 ## Machine records
 
-Names below are literal string keys. Brackets denote ordered sequences in this description. The [elaborator](../src/lemma-machines/ir.fnl) defines the normalized data written by the codec.
+Names below are literal string keys. Brackets denote ordered sequences in this description. The [elaborator](../hosts/fennel/src/lemma-machines/ir.fnl) defines the normalized data written by the codec.
 
 | Record | Fields |
 |---|---|
@@ -70,7 +70,7 @@ Malformed observations can deliberately supply invalid arguments.
 
 The [portable runners](../hosts/python/README.md#portability-findings) check signed 64-bit arguments and intermediate arithmetic on both hosts.
 The default Lua macro retains native arithmetic and expects well-typed records from callers.
-The [wire tests](../spec/machines/wire_test.fnl) and [four-way replay](../conformance/conformance.py) compare selected observations against handwritten expectations.
+The [wire tests](../hosts/fennel/tests/wire_test.fnl) and [four-way replay](../conformance/conformance.py) compare selected observations against handwritten expectations.
 Quint checks assume finite domains and mathematical integers.
 These checks do not establish compiler correctness or general equivalence.
 

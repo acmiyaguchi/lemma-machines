@@ -8,17 +8,21 @@ Put priorities in the [roadmap](docs/roadmap.md), dated decisions and findings i
 
 ## Setup and commands
 
-Every tool comes from the Nix dev shell: Lua 5.4, Fennel, Busted, Quint and Apalache.
+The Nix shell provides Lua 5.4, Fennel, Busted, Quint, TLC and Apalache.
+Install uv separately for cross-host checks.
 Run commands from the repository root.
 
 | Command | What it runs | Cost |
 | --- | --- | --- |
-| `nix develop -c make check` | Busted tests (`tests/`, `spec/machines/**/*_test.fnl`), the fixture corpus with its negative controls and differential replay, and the external consumer test (`make check-package`) | Fast, no solver |
+| `nix develop -c make check` | Busted tests, fixtures, differential replay, negative controls, external consumers and five offline examples | Fast, no solver |
 | `nix develop -c make models` | Generates temporary Quint models, simulates them, runs Apalache proofs, checks them against the fixture cases and checks source mutants | Slow, needs JVMs |
 | `nix develop -c make check-machines` | Both of the above | Slow |
 | `nix develop -c make demo` | The capped-counter demo | Fast |
+| `nix develop -c make portable` | Locked Python tests and Fennel/Hy replay across Lua and Python | No solver |
+| `nix develop -c make portable-models` | Hy exports against Quint, Apalache and TLC | Slow |
+| `nix develop .#typescript -c make typescript` | Cross-host checks, standalone consumer and model comparisons | Slow |
 
-`MACHINES=spec/machines/tutorial` restricts `make models` to one machine.
+`MACHINES=examples/counter` restricts `make models` to one machine.
 `MACHINES_VERIFY=0` skips the Apalache proofs.
 Generated models are temporary and never checked in.
 
@@ -26,20 +30,22 @@ Generated models are temporary and never checked in.
 
 | Path | Role |
 | --- | --- |
-| `src/lemma-machines/ir.fnl` | Elaborator: validates unexpanded syntax against a closed set of forms and produces the normalized IR. The semantic core. |
-| `src/lemma-machines/fennel.fnl` | Emits Fennel forms for `initial`, `enabled` and `step` from the IR. |
-| `src/lemma-machines/macros.fnl` | `defmachine` and `machine-ir` macros. |
-| `src/lemma-machines/quint.fnl` | Verification adapter: IR plus a domain table to a Quint model. |
-| `spec/machines/interpreter.fnl` | Reference interpreter over the IR. Development only. |
-| `spec/machines/differential.fnl` | Replays the interpreter against the compiled backend. |
-| `spec/machines/fixtures/` | Handwritten expectations, negative controls and fixture machines. |
-| `spec/machines/{tutorial,turn}/` | Example machines with `domain.fnl` check bounds and `mutants.tsv` source mutations. |
-| `spec/machines/turn/contract.fnl` | Independent steering contract over observed pre/input/post transitions ([note](docs/steering-contract.md)). |
-| `spec/machines/{shape-control,nullary-init,single-field,nullary-single}/` | Regression machines for Quint shapes: a zero-parameter `init` and a single state field. |
-| `scripts/machines/` | Fixture runner, model generator and the `make models` driver. |
-| `scripts/spec/` | Quint simulation and Apalache proof runners. |
-| `scripts/package/` | External consumer test for the `make install` layout. |
-| `tests/` | Unit tests for the elaborator and the Quint adapter. |
+| `hosts/fennel/src/lemma-machines/` | Source elaborator (`ir.fnl`), Lua emission, macros and wire codec. |
+| `hosts/fennel/package/` | Compiler installation, build rule and external consumer. |
+| `hosts/python/` | Locked Hy frontend, Python validators, runtime and CLI. |
+| `hosts/typescript/` | Declaration capture, typed builds and standalone JavaScript execution. |
+| `ir/` | Version 1 [machine and trace contract](ir/README.md) and representation fixtures. |
+| `conformance/` | Case registry, handwritten expectations and cross-host comparisons. |
+| `verification/reference/` | Independent interpreter over the elaborated IR. |
+| `verification/replay/`, `verification/exploration/` | Differential execution and graph search. |
+| `verification/domains/`, `verification/quint/`, `verification/tla/` | Finite domain builder and model adapters. |
+| `verification/fixtures/` | Handwritten cases, controls and four shape regressions. |
+| `verification/machines/`, `verification/correspondence/`, `verification/package/` | Drivers, relation checks and optional verifier packaging. |
+| `examples/` | Worked problems including the counter, turn [steering contract](docs/steering-contract.md) and Chord. |
+| `proofs/` | Separate mechanized proofs. |
+
+Follow the [contributor exercises](docs/contributing.md) to add a host, checker or example.
+Use the [compatibility baseline](docs/m8-baseline.md) to check suite discovery after moves.
 
 ## Rules
 

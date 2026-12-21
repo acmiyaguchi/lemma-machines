@@ -1,8 +1,8 @@
 # M8 ownership and compatibility baseline
 
 This inventory describes commit `433a58d`, before the layout migration in [#42](https://github.com/acmiyaguchi/lemma-machines/issues/42).
-It records the intended owners, rather than asserting that those directories already exist.
-The executable inventory in [scripts/m8/inventory.json](../scripts/m8/inventory.json) pins discovery at that commit.
+The ownership table preserves the old paths for comparison with the [current layout](../AGENTS.md#layout).
+The executable inventory in [scripts/m8/inventory.json](../scripts/m8/inventory.json) checks the relocated suite identities against the coverage recorded at that commit.
 
 ## Ownership
 
@@ -52,7 +52,7 @@ Keep these public interfaces through moves, using small forwarding entries where
 | --- | --- |
 | Fennel | `lemma-machines.macros`, `defmachine`, `machine-ir`, `initial`, `enabled`, `step`; `nix develop -c make demo check-package` |
 | Export and verifier | `scripts/machines/export.fnl` and installed `lemma-verify`, `make install`, `uninstall`, `install-verifier`, `uninstall-verifier`; `nix develop -c make check-package check-package-models` |
-| Python | `lemma.macros`, `lemma.codec`, `lemma.schema`, `lemma.backend.Machine`, `python -m lemma`; follow standalone commands in [portable/README.md](../portable/README.md#python-alone), then `nix develop -c make portable` |
+| Python | `lemma.macros`, `lemma.codec`, `lemma.schema`, `lemma.backend.Machine`, `python -m lemma`; follow standalone commands in [the Python guide](../hosts/python/README.md#python-alone), then `nix develop -c make portable` |
 | TypeScript | Counter CLI, source capture, CommonJS output and declaration types; `nix develop .#typescript -c make typescript` |
 | Default and model targets | `test`, `check-machine-fixtures`, `check`, `models`, `check-machines`; `nix develop -c make check-machines` |
 | Other targets | `explore`, `tlc`, `counts`, `examples`, `examples-tlc`, `chord-alloy`, `portable`, `portable-models`, `typescript-check`, `typescript-models`, `turn-correspondence`, `typescript-consumer`, `correspondence`, `proofs`; run the relevant commands below |

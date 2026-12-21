@@ -5,7 +5,7 @@
 We chose to keep machine declarations in the programmer’s host language.
 A standalone syntax would leave open the question we care about most, whether we can verify properties of the policy a programmer actually calls from an application.
 
-The [Fennel and Hy comparison](../portable/README.md#portability-findings) exposed differences in truthiness, equality and integer arithmetic.
+The [Fennel and Hy comparison](../hosts/python/README.md#portability-findings) exposed differences in truthiness, equality and integer arithmetic.
 Both hosts also give macros access to source forms before evaluation.
 Clojure would retain that advantage, so we chose TypeScript as the next experiment to isolate the role of macros.
 
@@ -16,7 +16,7 @@ Checking only the final count would miss an implementation that took `add-below`
 
 ## 2026-12-20 — Counter results
 
-The [TypeScript prototype](../portable/typescript/README.md) captures the policy without running it.
+The [TypeScript prototype](../hosts/typescript/README.md) captures the policy without running it.
 After stripping locations, the three frontends produce identical counter IR.
 The JavaScript module agrees on 16 handwritten observations and on three initializations and all 168 queries from the finite exploration.
 TLC checked 21 reachable states and a separate set of 33 states for induction.
@@ -25,13 +25,13 @@ Changing the first add guard to accept equality exposed the predicted error in b
 Replacing checked subtraction with signed wraparound changed dispatch on a well-typed but unreachable state.
 This second example explains why the finite domain alone cannot establish the error behavior of a host API.
 
-The result justifies trying the [probe](../portable/machines/probe.hy) before extending TypeScript to the turn policy.
+The result justifies trying the [probe](../ir/fixtures/probe/machine.hy) before extending TypeScript to the turn policy.
 Present false, eager defaults and later guard failures would exercise semantics that the counter leaves open.
 TypeScript shares normalization with Hy, so handwritten type expectations and the independent Fennel exporter remain important.
 
 ## 2026-12-20 — From the probe to a typed turn policy
 
-The [probe](../portable/machines/probe.ts) exposed a choice in the TypeScript syntax.
+The [probe](../ir/fixtures/probe/machine.ts) exposed a choice in the TypeScript syntax.
 An eager default must still signal overflow in the fallback when the option holds a value.
 A JavaScript `??` expression skips the fallback in that case.
 We used an explicit `defaultValue` call and kept the ordinary lazy conditional.
@@ -42,7 +42,7 @@ The separate [steering rule](steering-contract.md) caught 20 wrong refusal count
 A model edit that removed one reply left the reachable state set unchanged because another input reached the same successor.
 Retaining the input index through TLC graph exploration exposed that missing edge.
 
-The [typed consumer](../portable/typescript/consumer.cts) used only the application and policy files at runtime.
+The [typed consumer](../hosts/typescript/consumer.cts) used only the application and policy files at runtime.
 The finite evidence applies under the caller assumptions in the preservation contract.
 The application still decides which inputs to send and when to perform external effects.
 

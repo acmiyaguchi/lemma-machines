@@ -103,8 +103,8 @@ Agreement between hosts alone cannot establish the intended semantics.
 | --- | --- | --- | --- | --- |
 | clear | [clear.fnl](../../ir/fixtures/clear/machine.fnl) | [clear.hy](../../ir/fixtures/clear/machine.hy) | [clear.ts](../../ir/fixtures/clear/machine.ts) | Entire normalized tree, omission, clearing and priority with identical successors |
 | probe | [probe.fnl](../../ir/fixtures/probe/machine.fnl) | [probe.hy](../../ir/fixtures/probe/machine.hy) | [probe.ts](../../ir/fixtures/probe/machine.ts) | Enum and option joins, simultaneous swap, present false, eager and lazy operands, overflow and later guard failure |
-| counter | [machine.fnl](../../spec/machines/tutorial/machine.fnl) | [counter.hy](../../examples/counter/machine.hy) | [counter.ts](../../examples/counter/machine.ts) | Exact fill, overshoot, reset, malformed calls and integer limits |
-| turn | [machine.fnl](../../spec/machines/turn/machine.fnl) | [turn.hy](../../examples/turn/machine.hy) | [turn.ts](../../examples/turn/machine.ts) | Steering after a refusal, aborted calls, provider errors, cap and tool dispatch |
+| counter | [machine.fnl](../../examples/counter/machine.fnl) | [counter.hy](../../examples/counter/machine.hy) | [counter.ts](../../examples/counter/machine.ts) | Exact fill, overshoot, reset, malformed calls and integer limits |
+| turn | [machine.fnl](../../examples/turn/machine.fnl) | [turn.hy](../../examples/turn/machine.hy) | [turn.ts](../../examples/turn/machine.ts) | Steering after a refusal, aborted calls, provider errors, cap and tool dispatch |
 
 The [elaboration cases](../../conformance/elaboration.py) give expected records directly, without calling either checker to construct them.
 For example, the two branches of `(if input.keep :yes :no)` infer a sorted enum even though the destination field accepts any string.

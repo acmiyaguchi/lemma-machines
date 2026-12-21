@@ -1,7 +1,7 @@
 # Executable machine theory
 
 The [turn pilot](https://github.com/acmiyaguchi/fen/blob/f178cbff62e47bb05a7081be3b78a2abf03700eb/docs/executable-machines.md) implements a sequential language, documented in the [language reference](machine-language.md).
-The [reference interpreter](../spec/machines/interpreter.fnl) provides a second way to execute that language.
+The [reference interpreter](../verification/reference/interpreter.fnl) provides a second way to execute that language.
 This note separates the behavior we can check today from possible extensions.
 
 ## Sequential semantics today
@@ -17,8 +17,8 @@ For each declared field, evaluate its update against the same pre-state or copy 
 | One | `step` returns that action's successor. | Compare the action name, successor and original arguments. |
 | More than one | `enabled` reports every match and `step` takes the first in declaration order. | Report overlap even if both successors coincide. |
 
-The [Fennel emitter](../src/lemma-machines/fennel.fnl) fixes a dispatch order.
-The [Quint adapter](../src/lemma-machines/quint.fnl) checks the stronger condition that at most one action is enabled per state and input in the checked domain.
+The [Fennel emitter](../hosts/fennel/src/lemma-machines/fennel.fnl) fixes a dispatch order.
+The [Quint adapter](../verification/quint/quint.fnl) checks the stronger condition that at most one action is enabled per state and input in the checked domain.
 That condition permits zero matches.
 It proves neither totality nor progress.
 
@@ -46,7 +46,7 @@ Record the first differing pre-state and input so the failure can be replayed wi
 
 For example, consider a request with tools disabled, two requests remaining and one previous refusal.
 A steered stop reply with no calls must reach the poll phase with one remaining request and zero refusals.
-The [v1 mutation](../spec/machines/turn/mutants.tsv) leaves one refusal.
+The [v1 mutation](../examples/turn/mutants.tsv) leaves one refusal.
 A faithful interpreter of that mutated definition should reproduce the wrong result.
 Only the independent expectation tells us that the rule itself is wrong.
 

@@ -16,7 +16,7 @@ nix develop .#alloy -c make chord-alloy
 The first command runs all five local examples and negative controls without a solver or network.
 `make check` includes this suite.
 `RENDER` prints the sorted queen placements or every board in the shortest Klotski path.
-`SHOW_TRACE` prints one canonical [version 1 trace](../docs/portable-ir.md) per replay.
+`SHOW_TRACE` prints one canonical [version 1 trace](../ir/README.md) per replay.
 `SHOW_SOURCE=1` prints the generated Fennel declarations and domain tables, including the faulty variants.
 
 `examples-tlc` also needs curl and sha256sum or shasum.
@@ -47,14 +47,14 @@ Only the fixed bounds below were checked.
 No language extension is needed.
 [The shared example code](lib.fnl) expands these fixed sizes into ordinary integer fields, nullary initialization and tagged inputs.
 A tag names a complete choice, including the participant, value or direction where relevant.
-The bounds are built beside the fields and expanded by the [domain library](../src/lemma-machines/domain.fnl).
+The bounds are built beside the fields and expanded by the [domain library](../verification/domains/domain.fnl).
 These examples use a single initial state and byte-sized nonnegative field values.
 A fixed-order byte string keys the state, except where Klotski quotients out interchangeable pieces.
 
 The search uses the compiled enabled query and step in a FIFO traversal.
 It checks every offered input for ambiguity and every accepted successor for domain membership.
 A node records the first predecessor and input for its key.
-For a witness the runner serializes the observations, reads the trace back, reconstructs the path from its input tags and state slots, and runs [the M0 replay checker](../spec/machines/explorer.fnl).
+For a witness the runner serializes the observations, reads the trace back, reconstructs the path from its input tags and state slots, and runs [the M0 replay checker](../verification/exploration/explorer.fnl).
 Both compiled and interpreted execution must reproduce the snapshots.
 The regenerated trace must be byte-identical, including enabled names and selected actions.
 Agreement on a faulty variant demonstrates that the defect is in the shared policy.

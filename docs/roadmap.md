@@ -5,14 +5,14 @@ The [preservation contract](preservation.md) describes the evidence we have toda
 
 ## Shared semantics
 
-The M6 [elaboration guide](elaboration.md), [expression rules](semantics.md) and [shared cases](../portable/README.md#shared-cases) describe how Fennel and Hy declarations become [portable IR](portable-ir.md).
-The [TypeScript reader](../portable/typescript/README.md) now captures the same four examples.
+The M6 [elaboration guide](elaboration.md), [expression rules](semantics.md) and [shared cases](../hosts/python/README.md#shared-cases) describe how Fennel and Hy declarations become [portable IR](../ir/README.md).
+The [TypeScript reader](../hosts/typescript/README.md) now captures the same four examples.
 Keep independent expectations for new expressions and for decisions that produce identical successor states.
 
 ## After the turn policy
 
 The [M7 checks](preservation.md#what-carries-over-to-turn) compare every reachable decision in the bounded turn domain across Lua, Python, JavaScript, Quint and TLC.
-The [application](../portable/typescript/consumer.cts) exercises the generated policy without development tools at runtime.
+The [application](../hosts/typescript/consumer.cts) exercises the generated policy without development tools at runtime.
 
 The [steering contract](steering-contract.md) catches a defect that passes all generated state invariants.
 When expanding coverage, prioritize independently stated transition properties that can distinguish such decisions.

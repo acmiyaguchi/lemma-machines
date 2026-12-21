@@ -3,7 +3,7 @@
 The [turn policy](../../examples/turn/machine.ts) is a typed declaration with six phases, three input variants, twelve ordered actions and seven invariants.
 The [compiler API reader](capture.cjs) checks the declaration against [contextual types](machine.d.ts) and inspects its syntax without executing the source.
 The [builder](ts_machine.py) uses the [portable checker](../python/lemma/schema.py) to normalize and validate [v1 data](../../ir/README.md).
-Both the [JavaScript runtime](runtime.cjs) and the [finite models](../../scripts/machines/correspondence.fnl) consume this export.
+Both the [JavaScript runtime](runtime.cjs) and the [finite models](../../verification/machines/correspondence.fnl) consume this export.
 
 ## Run the application
 

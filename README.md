@@ -2,9 +2,9 @@
 
 Lemma Machines explores how programmers can write executable policies in their host language and formally verify properties of those policies from the same source.
 
-Write a sequential state machine with `defmachine` in [Fennel](spec/machines/tutorial/machine.fnl) or [Hy](portable/README.md).
+Write a sequential state machine with `defmachine` in [Fennel](examples/counter/machine.fnl) or [Hy](hosts/python/README.md).
 The macros accept a restricted set of expressions so the library can derive executable code and verification models from a shared intermediate representation (IR).
-An optional [TypeScript frontend](portable/typescript/README.md) reads typed declarations into the same IR and builds a standalone JavaScript module with matching types.
+An optional [TypeScript frontend](hosts/typescript/README.md) reads typed declarations into the same IR and builds a standalone JavaScript module with matching types.
 The IR also drives the reference interpreter, [native exploration](docs/exploration.md) and [TLA+ generation for TLC](docs/tlc.md).
 
 The Fennel compiler produces Lua and the generated step has no solver dependency.
@@ -27,14 +27,14 @@ The [theory note](docs/machine-theory.md) explains what each check establishes.
 
 ## Try it
 
-From the repository root with Nix flakes enabled, run the [capped counter](spec/machines/tutorial/machine.fnl).
+From the repository root with Nix flakes enabled, run the [capped counter](examples/counter/machine.fnl).
 
 ```sh
 nix develop -c make demo
 ```
 
 Adding five to a counter capped at three prints `stopped  3  limit`.
-The [demo](scripts/demo.fnl) sets the Fennel source and macro search paths and asserts that the original state is unchanged.
+The [demo](examples/counter/demo.fnl) sets the Fennel source and macro search paths and asserts that the original state is unchanged.
 
 ```fennel
 (import-macros {: defmachine} :lemma-machines.macros)
@@ -55,7 +55,7 @@ The generated determinism check flags overlapping guards.
 ## Use it from another project
 
 Run `make install PREFIX="$HOME/.local"` from this checkout.
-Add the installed [GNU Make rule](scripts/package/build.mk.in) to a consumer's Makefile.
+Add the installed [GNU Make rule](hosts/fennel/package/build.mk.in) to a consumer's Makefile.
 
 ```make
 include $(HOME)/.local/share/lua/5.4/lemma-machines/build.mk
@@ -88,7 +88,7 @@ The [preservation contract](docs/preservation.md) explains coverage, mutation co
 Read the [language reference](docs/machine-language.md) to write a machine and the [theory note](docs/machine-theory.md) to understand what the checks establish.
 A proof about a generated model depends on the stated domain and does not verify the compiler.
 Both execution paths can agree on an incorrect policy.
-The [steering fixtures](spec/machines/fixtures/cases/steering.fnl) demonstrate why independent expectations matter.
+The [steering fixtures](verification/fixtures/cases/steering.fnl) demonstrate why independent expectations matter.
 The [steering contract](docs/steering-contract.md) shows that one short transition rule can catch the same defect.
 
 ## How it fits together
@@ -104,17 +104,20 @@ machine.fnl → defmachine → ir.fnl → checked IR
 
 | Path | Contents |
 | --- | --- |
-| [`src/lemma-machines/`](src/lemma-machines) | Elaborator, Fennel emitter, macros, wire codec, domain builder, Quint and TLA+ adapters |
-| [`spec/machines/`](spec/machines) | Reference interpreter, native search, differential replay, fixture corpus and the tutorial and turn machines |
-| [`scripts/`](scripts) | Fixture runner, model generation and solver drivers |
-| [`tests/`](tests) | Elaborator unit tests |
-| [`docs/`](docs) | Language reference and theory note |
+| [Hosts](hosts/) | Fennel and Lua, Hy and Python, TypeScript and JavaScript |
+| [IR](ir/README.md) | Machine and trace formats, with canonical fixtures |
+| [Conformance](conformance/) | Shared observations and comparisons across hosts |
+| [Verification](verification/) | Independent interpretation, replay, exploration and model checks |
+| [Examples](examples/README.md) | Worked problems, domains, traces and contracts |
+| [Proofs](proofs/) | Mechanized results with their own assumptions |
+| [Documentation](docs/) | Language, theory and research notes |
 
+See the [worked contributor guide](docs/contributing.md) to add a host, checker or example.
 Contributors and coding agents should read [AGENTS.md](AGENTS.md).
 
 ## Examples and verification milestones
 
-[M0](https://github.com/acmiyaguchi/lemma-machines/milestone/6) brings together replay, the [portable IR and trace format](docs/portable-ir.md), native search and the two model checkers.
+[M0](https://github.com/acmiyaguchi/lemma-machines/milestone/6) brings together replay, the [portable IR and trace format](ir/README.md), native search and the two model checkers.
 The [five runnable examples](examples/README.md) check the following results.
 
 | Example | Local result | Pinned reference comparison |
@@ -133,26 +136,26 @@ The scheduled recovery demonstrates one execution after churn stops and leaves g
 
 ## M5 · Cross-language machine semantics
 
-The [Hy project](portable/README.md) uses uv and Python 3.15 or newer.
+The [Hy project](hosts/python/README.md) uses uv and Python 3.15 or newer.
 Run `nix develop -c make portable` with uv installed to replay counter, steering and boundary cases and compare exact N-Queens solutions across both frontends and both runtimes.
 Run `nix develop -c make portable-models` for the Hy counter model checks and pinned N=4 TLC comparison.
-The [standalone commands](portable/README.md#python-alone) run without Lua, Fennel or a solver.
+The [standalone commands](hosts/python/README.md#python-alone) run without Lua, Fennel or a solver.
 
 ## M6 · Semantic preservation and verified compilation
 
 The [elaboration](docs/elaboration.md) and [expression rules](docs/semantics.md) describe what Fennel and Hy share and where their checks differ.
-The optional [TypeScript counter](portable/typescript/README.md) produces a standalone JavaScript module and the same portable IR as the Fennel and Hy counters.
+The optional [TypeScript counter](hosts/typescript/README.md) produces a standalone JavaScript module and the same portable IR as the Fennel and Hy counters.
 With uv installed, run `nix develop .#typescript -c make typescript-check CASE=counter` for the 16 handwritten cases and all 168 reachable counter queries.
 Run `nix develop .#typescript -c make typescript-models` for the counter's TLC checks.
 The [preservation contract](docs/preservation.md) separates the finite results from the Lean proofs.
 
 ## M7 · TypeScript conformance and policy verification
 
-The [turn declaration](portable/machines/turn.ts) supplies both the policy called by a [typed Node application](portable/typescript/consumer.cts) and the models for Quint and TLC.
+The [turn declaration](examples/turn/machine.ts) supplies both the policy called by a [typed Node application](hosts/typescript/consumer.cts) and the models for Quint and TLC.
 Run `nix develop .#typescript -c make typescript-check` for solver-free replay of clear, probe, counter and turn.
 Lua, Python and JavaScript agree on all 2,279 turn queries in the [finite domain](docs/preservation.md#what-carries-over-to-turn).
 Run `nix develop .#typescript -c make turn-correspondence` to compare the turn models with the native relation.
-Use `nix develop .#typescript -c make typescript` to include the [isolated consumer](portable/typescript/README.md#run-the-application) and both model checks.
+Use `nix develop .#typescript -c make typescript` to include the [isolated consumer](hosts/typescript/README.md#run-the-application) and both model checks.
 
 ## Origin and scope
 
@@ -164,7 +167,7 @@ No fen checkout is required.
 
 The adapters assume trusted finite domains and arithmetic within backend limits.
 The default Lua backend wraps integer overflow while the portable adapters check signed 64-bit arithmetic.
-The experimental TypeScript reader accepts a [restricted declaration syntax](portable/typescript/README.md#what-is-captured) with `bigint` arguments and well-formed Unicode strings.
+The experimental TypeScript reader accepts a [restricted declaration syntax](hosts/typescript/README.md#what-is-captured) with `bigint` arguments and well-formed Unicode strings.
 See [Unsupported](docs/machine-language.md#unsupported) for language limits and [TLC measurements](docs/tlc.md#measurements) for explicit search limits.
 Use trusted machine sources and domain files.
 

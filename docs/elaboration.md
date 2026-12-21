@@ -1,16 +1,16 @@
 # From a host declaration to portable IR v1
 
-The [Fennel elaborator](../src/lemma-machines/ir.fnl) and [Hy frontend](../portable/lemma/frontend.py) read unexpanded forms inside a machine.
+The [Fennel elaborator](../hosts/fennel/src/lemma-machines/ir.fnl) and [Hy frontend](../hosts/python/lemma/frontend.py) read unexpanded forms inside a machine.
 They resolve names and infer types before any backend runs.
 The result is a tree of records and sequences.
-The [wire format](portable-ir.md) encodes that tree inside `(lemma-ir 1 …)`.
+The [wire format](../ir/README.md) encodes that tree inside `(lemma-ir 1 …)`.
 The envelope, record key ordering and string escaping belong to the codec.
 
-The [TypeScript reader](../portable/typescript/capture.cjs) walks the compiler's syntax tree and uses the same [normalizer](../portable/lemma/schema.py) as Hy.
-For example, the [turn declaration](../portable/machines/turn.ts) spells the helper `tools$q` and the initializer parameter `tool$hchoice`.
+The [TypeScript reader](../hosts/typescript/capture.cjs) walks the compiler's syntax tree and uses the same [normalizer](../hosts/python/lemma/schema.py) as Hy.
+For example, the [turn declaration](../examples/turn/machine.ts) spells the helper `tools$q` and the initializer parameter `tool$hchoice`.
 Their IR names are `tools?` and `tool-choice`.
 Field keys and literal bracket reads preserve the exact string, so `state["disabled?"]` reads `disabled?`.
-See the [capture rules](../portable/typescript/README.md#what-is-captured) for the supported subset and rejection cases.
+See the [capture rules](../hosts/typescript/README.md#what-is-captured) for the supported subset and rejection cases.
 
 ## Building the tree
 
@@ -69,7 +69,7 @@ Every expression carries `op` and its inferred `type` in addition to the payload
 A literal string or keyword has inferred type `{kind: strlit, value: s}`.
 An uncontextualized absence has type `{kind: none}`.
 At an optional assignment a bare absence becomes a typed `none` and an assignable scalar becomes a typed `some`.
-The [portable validator](../portable/lemma/schema.py) recomputes types and checks the normalized form.
+The [portable validator](../hosts/python/lemma/schema.py) recomputes types and checks the normalized form.
 The built-ins are `and or not = not= < <= > >= + - if default some?`.
 Keep conditional arms in the flat argument sequence.
 
@@ -80,9 +80,9 @@ For comparisons recursively remove only `at` and retain all types and sequence o
 
 ## Executable example
 
-The [Fennel declaration](../portable/machines/clear.fnl) uses `(input :clear {})` and `(action preferred :clear true {:flag nil})`.
-The [Hy declaration](../portable/machines/clear.hy) uses `(input :clear)` and `(action preferred :clear True {:flag None})`.
-Both must produce the [handwritten tree](../portable/elaboration.py) with state slots ordered as count then flag.
+The [Fennel declaration](../ir/fixtures/clear/machine.fnl) uses `(input :clear {})` and `(action preferred :clear true {:flag nil})`.
+The [Hy declaration](../ir/fixtures/clear/machine.hy) uses `(input :clear)` and `(action preferred :clear True {:flag None})`.
+Both must produce the [handwritten tree](../conformance/elaboration.py) with state slots ordered as count then flag.
 The initializer has one assignment to count and no assignment to flag.
 Each action has one assignment to flag with value `{op: none, type: {kind: option, of: {kind: bool}}}`.
 Changing the target to `{:missing nil}` or `{:missing None}` must fail with an undeclared field error.

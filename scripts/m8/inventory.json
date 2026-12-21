@@ -3,63 +3,65 @@
   "discovery": {
     "busted": {
       "patterns": [
-        "tests/**/*_test.fnl",
-        "spec/machines/**/*_test.fnl"
+        "hosts/fennel/tests/**/*_test.fnl",
+        "verification/**/*_test.fnl",
+        "examples/**/*_test.fnl"
       ],
       "files": [
-        "spec/machines/explorer_test.fnl",
-        "spec/machines/fixtures/fixtures_test.fnl",
-        "spec/machines/interpreter_test.fnl",
-        "spec/machines/tlc_test.fnl",
-        "spec/machines/turn/contract_test.fnl",
-        "spec/machines/tutorial/tutorial_test.fnl",
-        "spec/machines/wire_test.fnl",
-        "tests/chord_test.fnl",
-        "tests/ir_test.fnl",
-        "tests/preservation_test.fnl",
-        "tests/profiles_test.fnl",
-        "tests/quint_test.fnl"
+        "examples/chord/chord_test.fnl",
+        "examples/counter/tutorial_test.fnl",
+        "examples/turn/contract_test.fnl",
+        "hosts/fennel/tests/ir_test.fnl",
+        "hosts/fennel/tests/profiles_test.fnl",
+        "hosts/fennel/tests/wire_test.fnl",
+        "verification/exploration/explorer_test.fnl",
+        "verification/fixtures/fixtures_test.fnl",
+        "verification/quint/quint_test.fnl",
+        "verification/reference/interpreter_test.fnl",
+        "verification/replay/preservation_test.fnl",
+        "verification/tla/tlc_test.fnl"
       ]
     },
     "fixtures": {
       "patterns": [
-        "spec/machines/fixtures/cases/*.fnl"
+        "verification/fixtures/cases/*.fnl"
       ],
       "files": [
-        "spec/machines/fixtures/cases/boundaries.fnl",
-        "spec/machines/fixtures/cases/guards.fnl",
-        "spec/machines/fixtures/cases/initialization.fnl",
-        "spec/machines/fixtures/cases/invalid.fnl",
-        "spec/machines/fixtures/cases/options.fnl",
-        "spec/machines/fixtures/cases/shapes.fnl",
-        "spec/machines/fixtures/cases/steering.fnl",
-        "spec/machines/fixtures/cases/terminal.fnl",
-        "spec/machines/fixtures/cases/updates.fnl"
+        "verification/fixtures/cases/boundaries.fnl",
+        "verification/fixtures/cases/guards.fnl",
+        "verification/fixtures/cases/initialization.fnl",
+        "verification/fixtures/cases/invalid.fnl",
+        "verification/fixtures/cases/options.fnl",
+        "verification/fixtures/cases/shapes.fnl",
+        "verification/fixtures/cases/steering.fnl",
+        "verification/fixtures/cases/terminal.fnl",
+        "verification/fixtures/cases/updates.fnl"
       ]
     },
     "models": {
       "patterns": [
-        "spec/machines/*/machine.fnl"
+        "verification/fixtures/*/machine.fnl",
+        "examples/*/machine.fnl"
       ],
       "files": [
-        "spec/machines/nullary-init/machine.fnl",
-        "spec/machines/nullary-single/machine.fnl",
-        "spec/machines/shape-control/machine.fnl",
-        "spec/machines/single-field/machine.fnl",
-        "spec/machines/turn/machine.fnl",
-        "spec/machines/tutorial/machine.fnl"
+        "examples/counter/machine.fnl",
+        "examples/turn/machine.fnl",
+        "verification/fixtures/nullary-init/machine.fnl",
+        "verification/fixtures/nullary-single/machine.fnl",
+        "verification/fixtures/shape-control/machine.fnl",
+        "verification/fixtures/single-field/machine.fnl"
       ]
     },
     "examples": {
       "patterns": [
-        "examples/queens.fnl",
+        "examples/chord/main.fnl",
         "examples/commit.fnl",
         "examples/klotski.fnl",
         "examples/paxos.fnl",
-        "examples/chord.fnl"
+        "examples/queens.fnl"
       ],
       "files": [
-        "examples/chord.fnl",
+        "examples/chord/main.fnl",
         "examples/commit.fnl",
         "examples/klotski.fnl",
         "examples/paxos.fnl",

@@ -4,11 +4,11 @@ This note answers [#4](https://github.com/acmiyaguchi/lemma-machines/issues/4).
 The question is whether a short contract over pre-state, input and post-state can catch the steering mutant without restating the whole turn machine.
 Both generated backends and every generated invariant accept that mutant.
 The answer is yes for this defect, within the bounded exploration described below.
-The handwritten [steering fixtures](../spec/machines/fixtures/cases/steering.fnl) stay unchanged and remain an independent check.
+The handwritten [steering fixtures](../verification/fixtures/cases/steering.fnl) stay unchanged and remain an independent check.
 
 ## The contract
 
-The [contract](../spec/machines/turn/contract.fnl) reads only the values a backend reports.
+The [contract](../examples/turn/contract.fnl) reads only the values a backend reports.
 It never reads the machine source, the IR, action names or a generated model.
 
 A reply dispatches tools when it carries calls and the provider did not abort.
@@ -37,7 +37,7 @@ The precondition alone can hold with zero earlier refusals, and then the reset c
 
 Each variant below drops or weakens one conjunct of the precondition.
 The original machine refutes each variant on the same exploration, so the conjunct is needed.
-[`contract_test.fnl`](../spec/machines/turn/contract_test.fnl) asserts that each counterexample exists.
+[`contract_test.fnl`](../examples/turn/contract_test.fnl) asserts that each counterexample exists.
 
 | Variant | Counterexample in the original machine |
 | --- | --- |
@@ -53,8 +53,8 @@ The original machine treats those replies as polls.
 
 ## Evidence
 
-[`contract.observe`](../spec/machines/turn/contract.fnl) explores the turn machine breadth-first.
-It uses the same initial states and inputs as the differential replay: limits 1, 2, 3 and 7, every tool choice, and every input in [`space.fnl`](../spec/machines/turn/space.fnl).
+[`contract.observe`](../examples/turn/contract.fnl) explores the turn machine breadth-first.
+It uses the same initial states and inputs as the differential replay: limits 1, 2, 3 and 7, every tool choice, and every input in [`space.fnl`](../examples/turn/space.fnl).
 It records every transition, including rejected inputs.
 The exploration does not expand a successor with a negative budget.
 The original machine never reaches such a state, and without the cutoff the exploration of a budget mutant would never terminate.
@@ -62,7 +62,7 @@ The original machine never reaches such a state, and without the cutoff the expl
 | Run, on both the compiled and interpreter backends | Observed transitions | Meet the precondition | Witnesses | Violations |
 | --- | --- | --- | --- | --- |
 | Original machine | 5547 | 200 | 60 | 0 |
-| Steering mutant (`survives` row of [`mutants.tsv`](../spec/machines/turn/mutants.tsv)) | | | | 60, all at `post.refusals` |
+| Steering mutant (`survives` row of [`mutants.tsv`](../examples/turn/mutants.tsv)) | | | | 60, all at `post.refusals` |
 
 The [JavaScript comparison](preservation.md#what-carries-over-to-turn) runs this same contract over a smaller domain with limits 1–3.
 Use `nix develop .#typescript -c make typescript-check CASE=turn` to check 2,279 observed queries, 80 applicable transitions and 20 witnesses.
@@ -85,7 +85,7 @@ This result shows that the contract restates one rule, not the whole machine.
 Run the contract on its own:
 
 ```sh
-nix develop -c busted --loaders=lua,fennel --helper=scripts/busted-helper.lua --pattern=_test spec/machines/turn
+nix develop -c busted --loaders=lua,fennel --helper=scripts/busted-helper.lua --pattern=_test examples/turn
 ```
 
 `nix develop -c make check` runs the contract as part of the Busted suite.
@@ -109,7 +109,7 @@ The contract is cheaper to maintain because it changes only when its rule change
 It is weaker evidence than a full reference.
 It is silent about every transition outside its precondition.
 For example, a mutant that keeps refusals only after a steered *execution* satisfies the contract.
-The handwritten fixtures [`steered-execute-forgives-refusal`](../spec/machines/fixtures/cases/steering.fnl) and `steered-refusal-counts-from-zero` would catch it.
+The handwritten fixtures [`steered-execute-forgives-refusal`](../verification/fixtures/cases/steering.fnl) and `steered-refusal-counts-from-zero` would catch it.
 Companion clauses for the steered refusal and the steered execution would close that gap at similar cost.
 Clauses like these are a middle ground between invariants, which constrain single states, and a full reference.
 
@@ -134,7 +134,7 @@ Shared mistakes outside the precondition do not.
 
 - **The contract's reading of fen's intent.** In particular, its definition of tool dispatch duplicates the machine's `tools?` helper. A shared misunderstanding of dispatch would pass both.
 - **The exploration.** It covers the initial tuples, the input enumeration in `space.fnl` (one probe value for error text), the negative-budget cutoff and the breadth-first search itself.
-- **The fixture backend interface** in [`runner.fnl`](../spec/machines/fixtures/runner.fnl), Fennel and Lua.
+- **The fixture backend interface** in [`runner.fnl`](../verification/fixtures/runner.fnl), Fennel and Lua.
 - **The state encoding.** The contract names fields such as `:refusals` and phases such as `:poll`. A renamed field fails the contract loudly rather than silently.
 
 ## Open questions

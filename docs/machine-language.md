@@ -1,7 +1,7 @@
 # Machine language reference
 
 This page describes the sequential machine language that `defmachine` accepts today, and walks through one runnable machine.
-It describes shipped behavior only, using the [elaborator](../src/lemma-machines/ir.fnl), the [Fennel emitter](../src/lemma-machines/fennel.fnl), the [macros](../src/lemma-machines/macros.fnl) and the [Quint adapter](../src/lemma-machines/quint.fnl) as ground truth.
+It describes shipped behavior only, using the [elaborator](../hosts/fennel/src/lemma-machines/ir.fnl), the [Fennel emitter](../hosts/fennel/src/lemma-machines/fennel.fnl), the [macros](../hosts/fennel/src/lemma-machines/macros.fnl) and the [Quint adapter](../verification/quint/quint.fnl) as ground truth.
 The language originated as a test-only pilot in fen (see the [pilot report](https://github.com/acmiyaguchi/fen/blob/f178cbff62e47bb05a7081be3b78a2abf03700eb/docs/executable-machines.md)).
 The [theory note](machine-theory.md) states the semantics more formally, and the [roadmap](https://github.com/acmiyaguchi/lemma-machines/issues) lists open work.
 
@@ -10,23 +10,23 @@ The [theory note](machine-theory.md) states the semantics more formally, and the
 [Elaboration to portable IR](elaboration.md) maps host declarations to a typed tree and gives an executable example.
 The [typing and evaluation rules](semantics.md) cover each expression, including type joins, coercions and evaluation failures.
 
-The [Hy frontend and runtime](../portable/README.md) share the [v1 machine and trace format](portable-ir.md) with Fennel.
+The [Hy frontend and runtime](../hosts/python/README.md) share the [v1 machine and trace format](../ir/README.md) with Fennel.
 Hy spells boolean literals `True` and `False` and absence `None`.
 The portable Lua adapter and Hy backend reject malformed records and distinguish booleans from integers.
 They check signed 64-bit arithmetic at every intermediate operation and report overflow as an evaluation failure.
 The Fennel tutorial below uses the original macro with native Lua arithmetic and caller-supplied typed records.
 
-The optional [TypeScript frontend](../portable/typescript/README.md#what-is-captured) captures clear, probe, counter and turn with the compiler API.
-The [reader](../portable/typescript/capture.cjs) accepts named record types, input variants with literal tags, single-return helpers and one typed machine constant.
+The optional [TypeScript frontend](../hosts/typescript/README.md#what-is-captured) captures clear, probe, counter and turn with the compiler API.
+The [reader](../hosts/typescript/capture.cjs) accepts named record types, input variants with literal tags, single-return helpers and one typed machine constant.
 It recognizes lazy conditionals and an eager `defaultValue` operation.
-The [checked JavaScript module](../portable/typescript/runtime.cjs) uses signed 64-bit `bigint` values, well-formed Unicode strings and `undefined` for absence.
-The [builder](../portable/ts_machine.py) also emits TypeScript declarations for the standalone Node API.
+The [checked JavaScript module](../hosts/typescript/runtime.cjs) uses signed 64-bit `bigint` values, well-formed Unicode strings and `undefined` for absence.
+The [builder](../hosts/typescript/ts_machine.py) also emits TypeScript declarations for the standalone Node API.
 
 ## Tutorial: a capped counter
 
-The tutorial machine lives in [`spec/machines/tutorial/`](../spec/machines/tutorial/machine.fnl).
+The tutorial machine lives in [`examples/counter/`](../examples/counter/machine.fnl).
 It counts up to a limit, then stops until it is reset.
-[`tutorial_test.fnl`](../spec/machines/tutorial/tutorial_test.fnl) asserts every observation and diagnostic quoted below.
+[`tutorial_test.fnl`](../examples/counter/tutorial_test.fnl) asserts every observation and diagnostic quoted below.
 
 ```fennel
 (import-macros {: defmachine} :lemma-machines.macros)
@@ -64,7 +64,7 @@ It counts up to a limit, then stops until it is reset.
 Run it with the fast suite; no model checker is needed.
 
 ```sh
-make test TESTS=spec/machines/tutorial
+make test TESTS=examples/counter
 ```
 
 ### Initialize
@@ -94,7 +94,7 @@ A disabled input is not a transition: there is no "ignore" action unless the mac
 `stop` writes only `mode` and `note`, so `count` and `limit` are copied from the pre-state.
 `{:type :stop :why "manual"}` stores `"manual"`, and `{:type :stop}` leaves `note` absent because the optional input field is absent.
 `reset` writes `:note nil` to clear the note.
-Without that entry, the old note would be preserved, which the third [mutant](../spec/machines/tutorial/mutants.tsv) shows: the model reports `inv_note_only_when_stopped` violated.
+Without that entry, the old note would be preserved, which the third [mutant](../examples/counter/mutants.tsv) shows: the model reports `inv_note_only_when_stopped` violated.
 
 ### Overlapping guards and determinism
 
@@ -121,30 +121,30 @@ The test asserts the message for both the standalone elaborator and `require`.
 
 | Edit to `machine.fnl` | Diagnostic |
 | --- | --- |
-| `stop` sets `:mode :paused` | `spec/machines/tutorial/machine.fnl:28: field mode expects (enum :counting :stopped), got "paused"` |
-| `reset` tests `(= state.mode :stoped)` | `spec/machines/tutorial/machine.fnl:29: "stoped" is not one of (enum :counting :stopped)` |
-| `room` uses `(* limit count)` | `spec/machines/tutorial/machine.fnl:19: operation * is not allowed in a machine expression` |
-| `init` omits `:limit` | `spec/machines/tutorial/machine.fnl:17: init must set field limit` |
+| `stop` sets `:mode :paused` | `examples/counter/machine.fnl:28: field mode expects (enum :counting :stopped), got "paused"` |
+| `reset` tests `(= state.mode :stoped)` | `examples/counter/machine.fnl:29: "stoped" is not one of (enum :counting :stopped)` |
+| `room` uses `(* limit count)` | `examples/counter/machine.fnl:19: operation * is not allowed in a machine expression` |
+| `init` omits `:limit` | `examples/counter/machine.fnl:17: init must set field limit` |
 
-Through `require`, Fennel wraps the diagnostic with the position of the `defmachine` form, for example `spec/machines/tutorial/machine.fnl:9:0: Compile error: spec/machines/tutorial/machine.fnl:28: field mode expects ...`.
+Through `require`, Fennel wraps the diagnostic with the position of the `defmachine` form, for example `examples/counter/machine.fnl:9:0: Compile error: examples/counter/machine.fnl:28: field mode expects ...`.
 Line numbers follow the checked-in source; the test derives them from the file, so the messages are exact for the current layout.
 
 ### Check the model
 
 ```sh
-nix develop -c make check-machines MACHINES=spec/machines/tutorial
+nix develop -c make check-machines MACHINES=examples/counter
 ```
 
-This generates a Quint model from the machine and [`domain.fnl`](../spec/machines/tutorial/domain.fnl), simulates it, proves the invariants with Apalache, checks the model against the tutorial's [fixture cases](#fixtures) and runs the three mutants.
+This generates a Quint model from the machine and [`domain.fnl`](../examples/counter/domain.fnl), simulates it, proves the invariants with Apalache, checks the model against the tutorial's [fixture cases](#fixtures) and runs the three mutants.
 Expected output ends with:
 
 ```text
-ok   spec/machines/tutorial: Apalache obligations of the generated model
-ok   spec/machines/tutorial: 14 fixture cases agree with the generated model
-ok   spec/machines/tutorial: negative control: a negated fixture case is reported violated
-ok   spec/machines/tutorial: mutant 1 (add-below also accepts the exact remaining room, overlapping add-to-limit) -> deterministic violated
-ok   spec/machines/tutorial: mutant 2 (add-to-limit overshoots instead of clamping to the limit) -> inv_count_in_range violated
-ok   spec/machines/tutorial: mutant 3 (reset omits the note, so the old note is preserved) -> inv_note_only_when_stopped violated
+ok   examples/counter: Apalache obligations of the generated model
+ok   examples/counter: 14 fixture cases agree with the generated model
+ok   examples/counter: negative control: a negated fixture case is reported violated
+ok   examples/counter: mutant 1 (add-below also accepts the exact remaining room, overlapping add-to-limit) -> deterministic violated
+ok   examples/counter: mutant 2 (add-to-limit overshoots instead of clamping to the limit) -> inv_count_in_range violated
+ok   examples/counter: mutant 3 (reset omits the note, so the old note is preserved) -> inv_note_only_when_stopped violated
 machines: 0 failed
 ```
 
@@ -165,7 +165,7 @@ A machine module imports the macro and ends with one `defmachine` form:
 The form expands to a table `{: name : initial : step : enabled : actions}`, so the module's value is the machine.
 The compiled code requires nothing at run time.
 `(machine-ir name statement ...)` from the same macro module expands to the normalized IR as a data literal, for tests that compare views of a machine.
-[`scripts/machines/check.fnl`](../scripts/machines/check.fnl) and [`gen.fnl`](../scripts/machines/gen.fnl) parse `machine.fnl` without compiling it and reject a file with more than one `defmachine` form.
+[`verification/machines/check.fnl`](../verification/machines/check.fnl) and [`gen.fnl`](../verification/machines/gen.fnl) parse `machine.fnl` without compiling it and reject a file with more than one `defmachine` form.
 
 ### Statements
 
@@ -243,7 +243,7 @@ An omitted option field starts absent.
 `init` cannot read `state` or `input`.
 A machine with no parameters, `(init [] ...)`, is called as `(m.initial)`.
 Its generated model defines `initOk` and `initial` as values and has no parameter domain, since Quint rejects an empty parameter list; a helper with no parameters becomes a value the same way.
-[`nullary-init`](../spec/machines/nullary-init/machine.fnl) and [`nullary-single`](../spec/machines/nullary-single/machine.fnl) are checked examples.
+[`nullary-init`](../verification/fixtures/nullary-init/machine.fnl) and [`nullary-single`](../verification/fixtures/nullary-single/machine.fnl) are checked examples.
 `initial` checks each `requires` form in order with `assert` and raises `<name>: init requirement <k> failed` for the first false one.
 It does not check parameter types.
 
@@ -317,7 +317,7 @@ Common elaboration messages, with `<...>` for the specific names:
 - `duplicate name <name>`, `duplicate input <kind>`, `duplicate init`, `duplicate state declaration`
 - `input field <f> has different types in different inputs`, `nested options are not supported`
 
-[`ir_test.fnl`](../tests/ir_test.fnl) covers the library's rejections.
+[`ir_test.fnl`](../hosts/fennel/tests/ir_test.fnl) covers the library's rejections.
 
 ## Numbers and check domains
 
@@ -360,7 +360,7 @@ The [theory note](machine-theory.md#proposed-extensions) sketches possible exten
 
 ## Authoring and verification workflow
 
-Put each machine in its own directory under `spec/machines/<name>/`.
+Put each machine in its own directory under `examples/<name>/`.
 
 | File | Required | Purpose |
 | --- | --- | --- |
@@ -372,17 +372,17 @@ Put each machine in its own directory under `spec/machines/<name>/`.
 Commands, from cheapest to most thorough:
 
 ```sh
-make test TESTS=spec/machines/<name>       # compiled-Lua tests only
+make test TESTS=examples/<name>       # compiled-Lua tests only
 make check-machine-fixtures                # the fixtures on both backends and the differential replay
-make test                                  # the fast suite, which includes spec/
+make test                                  # the fast suite, including verification tests
 nix develop -c make check-machines         # library and machine tests, then the model workflow
-nix develop -c make check-machines MACHINES=spec/machines/<name>
+nix develop -c make check-machines MACHINES=examples/<name>
 MACHINES_VERIFY=0 nix develop -c make check-machines   # skip the Apalache proofs
-fennel scripts/machines/gen.fnl spec/machines/<name>/machine.fnl spec/machines/<name>/domain.fnl <out-dir>
+fennel verification/machines/gen.fnl examples/<name>/machine.fnl examples/<name>/domain.fnl <out-dir>
 ```
 
 `make check-machines` runs the Busted tests and [fixtures](#fixtures) before checking generated models.
-Its model step discovers every `spec/machines/*/machine.fnl` unless `MACHINES` is set, and fails a machine without `domain.fnl`.
+Its model step discovers the machines in `examples/*/machine.fnl` and `verification/fixtures/*/machine.fnl` unless `MACHINES` is set, and fails a machine without `domain.fnl`.
 For each machine it generates a model, simulates every invariant, proves the invariants inductive and bounded with Apalache, checks the model against the machine's fixture cases and checks each mutant.
 It needs `quint` and `apalache-mc` from `nix develop`, and is not part of `make check`.
 Generated models are temporary and never checked in.
@@ -404,14 +404,14 @@ make install PREFIX="$HOME/.local"
 | `$PREFIX/share/lua/5.4/lemma-machines/macros.fnl` | `defmachine` and `machine-ir` |
 | `$PREFIX/share/lua/5.4/lemma-machines/ir.fnl` | the elaborator, required by the macros at compile time |
 | `$PREFIX/share/lua/5.4/lemma-machines/fennel.fnl` | the emitter, required by the macros at compile time |
-| `$PREFIX/share/lua/5.4/lemma-machines/build.mk` | [GNU Make rule](../scripts/package/build.mk.in) with the installed compiler dependencies |
+| `$PREFIX/share/lua/5.4/lemma-machines/build.mk` | [GNU Make rule](../hosts/fennel/package/build.mk.in) with the installed compiler dependencies |
 
 `share/lua/<version>` is where LuaRocks puts Lua modules, so one search-path entry covers the library and any other installed Fennel sources.
 The base installation excludes the verification tools and the reference interpreter.
 The installer honors `DESTDIR` and `LUA_VERSION` (default `5.4`).
 Run `make uninstall` with the same settings to remove the files.
 
-In an unrelated directory, place the [counter](../spec/machines/tutorial/machine.fnl) in `counter.fnl` and create a Makefile.
+In an unrelated directory, place the [counter](../examples/counter/machine.fnl) in `counter.fnl` and create a Makefile.
 
 ```make
 LM_LIB ?= /usr/local/share/lua/5.4
@@ -444,7 +444,7 @@ On failure it removes that file, reports a failing status and preserves the last
 `defn` helpers live in the machine source, so the machine file prerequisite already covers them.
 Fennel's runtime loader (`fennel.install` with `require`) recompiles on each load and has no stale output, but then the program needs Fennel and the library at run time.
 
-[`consumer-test.sh`](../scripts/package/consumer-test.sh), run by `make check-package` and `make check`, exercises this layout.
+[`consumer-test.sh`](../hosts/fennel/package/consumer-test.sh), run by `make check-package` and `make check`, exercises this layout.
 It installs into a temporary prefix, compiles a counter from a temporary directory outside the checkout and fails if the compile succeeds without the installed macro path.
 It runs the output under `lua` with only that directory on `package.path`, checks the capped result, the unchanged initial state and the run-time errors, and checks that `fennel` and the library cannot be loaded.
 It then edits the installed emitter, shows that the existing Lua still carries the old behavior, that `make -q` reports it out of date, and that the rebuild picks up the edit.
@@ -452,7 +452,7 @@ It also breaks and repairs the source, checks the previous output byte for byte 
 
 ### Checking an external project
 
-Install the [verification command](../scripts/package/lemma-verify) from the repository root.
+Install the [verification command](../verification/package/lemma-verify) from the repository root.
 The optional installation uses `bin/` and `libexec/lemma-machines/` under the chosen prefix.
 It leaves the Lua search path and the compilation rule unchanged.
 It requires Fennel for generation, Quint for simulation, and Apalache and Bash with TCP redirections for verification.
@@ -462,14 +462,14 @@ You can use the pinned tools by entering `nix develop` before changing directori
 prefix=$(mktemp -d)
 app=$(mktemp -d)
 make install-verifier PREFIX="$prefix"
-cp scripts/package/counter/counter.fnl "$app/ticks.fnl"
-cp scripts/package/counter/domain.fnl "$app/bounds.fnl"
+cp hosts/fennel/package/counter/counter.fnl "$app/ticks.fnl"
+cp hosts/fennel/package/counter/domain.fnl "$app/bounds.fnl"
 cd "$app"
 "$prefix/bin/lemma-verify" ticks.fnl bounds.fnl
 ```
 
 The two arguments are explicit paths to a trusted file with one top-level `defmachine` and a trusted Fennel domain table.
-The [generator](../scripts/machines/gen.fnl) elaborates the declaration and evaluates the domain file.
+The [generator](../verification/machines/gen.fnl) elaborates the declaration and evaluates the domain file.
 Run the command from any directory with absolute or relative paths.
 No fixtures, naming convention or source checkout are required in the application.
 Use `make uninstall-verifier PREFIX="$prefix"` from the checkout to remove the optional tool.
@@ -485,9 +485,9 @@ Checks always run in a fresh temporary directory.
 `--out DIR` copies `model.qnt`, `checks.tsv` and `verify.tsv` there before checking, replacing files with those names.
 Other files in that destination have no effect on the checks.
 
-In the [example domain](../scripts/package/counter/domain.fnl), the initial limit is one or two, state counts range from zero to two and `tick` is the only input.
-The [simulation runner](../scripts/spec/check.fnl) samples 2,000 runs by default up to the declared depth.
-The [proof runner](../scripts/spec/verify.fnl) separately checks paths up to three steps from initialization and checks initialization and one-step preservation of the inductive invariant over the finite state domain.
+In the [example domain](../hosts/fennel/package/counter/domain.fnl), the initial limit is one or two, state counts range from zero to two and `tick` is the only input.
+The [simulation runner](../verification/quint/scripts/check.fnl) samples 2,000 runs by default up to the declared depth.
+The [proof runner](../verification/quint/scripts/verify.fnl) separately checks paths up to three steps from initialization and checks initialization and one-step preservation of the inductive invariant over the finite state domain.
 Set a positive `:steps` in the domain to choose the bounded depth (default 10).
 `SPEC_STEPS` overrides only simulation depth and `SPEC_PROOF_SAMPLES` sets its sample budget.
 The external command starts one Apalache server by default.
@@ -498,20 +498,20 @@ Set `QUINT` and `APALACHE` to executable names or absolute paths to select tools
 
 Skipped checks are explicit.
 A counterexample, missing requested tool, unsupported model, timeout or other tool error returns a failing status.
-The [external test](../scripts/package/verifier-test.sh) replaces `n ≤ limit` with `n < limit` and requires a counterexample in all three checks.
+The [external test](../verification/package/verifier-test.sh) replaces `n ≤ limit` with `n < limit` and requires a counterexample in all three checks.
 Run `make check-package` for the solver-free consumer and `make check-package-models` for the solver exercise.
 The model results apply to the stated domain and leave compiler correctness and application behavior unverified.
 
 ## Fixtures
 
-The fixture corpus in [`spec/machines/fixtures/`](../spec/machines/fixtures/) encodes this page as handwritten cases.
+The fixture corpus in [`verification/fixtures/`](../verification/fixtures/) encodes this page as handwritten cases.
 Each expectation is written from the reference, never captured from a run, so a fixture can disagree with the compiled code.
 The cases are Fennel data, readable without running anything.
 
 | Path | Contents |
 | --- | --- |
 | `cases/*.fnl` | The corpus, one file per topic: initialization, updates, options, guards (disabled and overlapping), terminal states, numeric boundaries, steering reset and invalid source. |
-| `machines/*.fnl` | Small shared fixture machines; cases may also use any `spec/machines/<name>/machine.fnl`, such as the tutorial, the turn policy and the Quint shape regressions (`shape-control`, `nullary-init`, `single-field`, `nullary-single`). |
+| `machines/*.fnl` | Small shared fixture machines; cases may also use the counter, the turn policy or the Quint shape regressions under `verification/fixtures/` (`shape-control`, `nullary-init`, `single-field`, `nullary-single`). |
 | `negative/corrupted.fnl` | A deliberately wrong expectation that must fail. |
 | `runner.fnl` | The runner and its backends. |
 | `fixtures_test.fnl` | Busted tests of the corpus and the negative controls. |
@@ -539,7 +539,7 @@ Inside those bounds Lua and Quint integers coincide; that is what an agreed nume
 A case set to `false` gives a `:why`, such as integer wraparound, a float input or undeclared fields.
 Model results do not cover those cases.
 The runner does not run Quint.
-`make models` does: for a machine with a `domain.fnl`, every non-pending case with `:quint-domain? true` and a `:machine` path to it becomes a claim about the generated model's pure definitions, written with [`quint.expectation`](../src/lemma-machines/quint.fnl).
+`make models` does: for a machine with a `domain.fnl`, every non-pending case with `:quint-domain? true` and a `:machine` path to it becomes a claim about the generated model's pure definitions, written with [`quint.expectation`](../verification/quint/quint.fnl).
 An initialization claims `initOk` and `initial`, or `not(initOk)` for a case that raises.
 A transition claims each listed action's guard, `enabledCount`, `actionOf` and `successor`; a rejection claims no enabled action.
 All claims must hold, and the first one negated must be reported violated, so the check cannot pass vacuously.
@@ -551,7 +551,7 @@ make check-machine-fixtures
 nix develop -c make check-machine-fixtures
 ```
 
-`fennel scripts/machines/fixtures.fnl [case-file ...]` runs selected files only, without the negative controls.
+`fennel verification/machines/fixtures.fnl [case-file ...]` runs selected files only, without the negative controls.
 `--backend compiled` or `--backend interpreter` selects one backend; the default runs both.
 A failure prints the case id, the first differing path (such as `post.refusals` or `enabled[2]`), the expected and actual values, the pre-state and the input.
 The interpreter backend adds the deciding action's `<file>:<line>`, and a `step: disabled` line when no action was enabled.
@@ -561,18 +561,18 @@ If the reference turns out to be wrong for a case, keep the case, add `:pending 
 
 The full command also runs two negative controls, which must fail.
 The corrupted expectation must fail at `post.a`.
-The steering mutant from [`spec/machines/turn/mutants.tsv`](../spec/machines/turn/mutants.tsv), which no generated invariant catches, is applied to the turn source, and the corpus must fail only at `post.refusals`.
+The steering mutant from [`examples/turn/mutants.tsv`](../examples/turn/mutants.tsv), which no generated invariant catches, is applied to the turn source, and the corpus must fail only at `post.refusals`.
 
-The runner calls a backend through `prepare`, `initial` and `transition`, described at the top of [`runner.fnl`](../spec/machines/fixtures/runner.fnl).
+The runner calls a backend through `prepare`, `initial` and `transition`, described at the top of [`runner.fnl`](../verification/fixtures/runner.fnl).
 `runner.backends.compiled` compiles each machine through the `defmachine` macro.
 `runner.backends.interpreter` evaluates the elaborated IR with the [reference interpreter](#reference-interpreter).
 
 ## Reference interpreter
 
-[`spec/machines/interpreter.fnl`](../spec/machines/interpreter.fnl) evaluates the IR the elaborator produces, directly ([#731](https://github.com/acmiyaguchi/fen/issues/731)).
+[`verification/reference/interpreter.fnl`](../verification/reference/interpreter.fnl) evaluates the IR the elaborator produces, directly ([#731](https://github.com/acmiyaguchi/fen/issues/731)).
 It covers initialization with `requires`, guards, every expression form, helper calls, enabled actions and snapshot updates.
 It never calls the Fennel emitter, compiles a generated expression or runs Quint.
-It is development tooling under `spec/`, and production code never requires it.
+It is development tooling under `verification/reference/`, and production code never requires it.
 
 Values follow the compiled code's Lua semantics, so the two can be compared on any input.
 `and` and `or` return an operand, guards test truthiness, arithmetic wraps and a missing input field raises where Lua raises.
@@ -588,40 +588,40 @@ Every case it flags must be outside the Quint domain, which `fixtures.fnl` check
 
 ### Differential replay
 
-[`spec/machines/differential.fnl`](../spec/machines/differential.fnl) runs the interpreter and the compiled Fennel side by side and compares enabled lists, selected actions, successors and rejections.
+[`verification/replay/differential.fnl`](../verification/replay/differential.fnl) runs the interpreter and the compiled Fennel side by side and compares enabled lists, selected actions, successors and rejections.
 The compiled `step-with-action` returns the successor and the name from the branch actually taken. The public `step` keeps only the successor.
-Run `nix develop -c fennel scripts/machines/fixtures.fnl --replay-emitter` to isolate the corrupted emitter. A successful control prints the expected mismatch and exits zero.
+Run `nix develop -c fennel verification/machines/fixtures.fnl --replay-emitter` to isolate the corrupted emitter. A successful control prints the expected mismatch and exits zero.
 It replays every pre-state of a machine's cases with every input of that machine's cases, and every init case's arguments.
-It also explores the turn machine breadth-first from limits 1, 2, 3 and 7 with every tool choice, offering every input of [`spec/machines/turn/space.fnl`](../spec/machines/turn/space.fnl) in every reachable state.
+It also explores the turn machine breadth-first from limits 1, 2, 3 and 7 with every tool choice, offering every input of [`examples/turn/space.fnl`](../examples/turn/space.fnl) in every reachable state.
 The first mismatch prints the path, both values, the interpreter's deciding action as `<file>:<line>`, the pre-state and the input.
 
 One command runs the corpus on both backends, the differential and every negative control, with no solver:
 
 ```sh
-make check-machine-fixtures      # or: fennel scripts/machines/fixtures.fnl
+make check-machine-fixtures      # or: fennel verification/machines/fixtures.fnl
 ```
 
 Two controls show what each check can see:
 
 - An emitter-only mutation: `differential.emitted-backend` evaluates the emitter's forms with `<=` emitted as `<`.
-  The source, the IR and the interpreter are unchanged, and the differential reports the first mismatch at `refuse-cap` on `spec/machines/turn/machine.fnl:73`.
+  The source, the IR and the interpreter are unchanged, and the differential reports the first mismatch at `refuse-cap` on `examples/turn/machine.fnl:73`.
 - A shared source defect: the steering mutant from `mutants.tsv` changes the turn source.
   Both backends agree on it, so the differential stays silent, and only the handwritten steering fixtures fail.
 
-The [steering contract](steering-contract.md) in [`spec/machines/turn/contract.fnl`](../spec/machines/turn/contract.fnl) also rejects that mutant.
+The [steering contract](steering-contract.md) in [`examples/turn/contract.fnl`](../examples/turn/contract.fnl) also rejects that mutant.
 It checks a single transition rule against every transition of the same bounded turn exploration, on both backends.
 Its Busted test runs in `make check`.
 
 To reproduce one failure without a solver, run one case file on one backend, for example the deliberately corrupted expectation:
 
 ```sh
-fennel scripts/machines/fixtures.fnl --backend interpreter spec/machines/fixtures/negative/corrupted.fnl
+fennel verification/machines/fixtures.fnl --backend interpreter verification/fixtures/negative/corrupted.fnl
 ```
 
 It prints `first difference at post.a`, the deciding action `registers.fnl:14 (action swap)` and the pre-state.
 A differential mismatch is reproduced the same way, by calling `interp.analyse` on the printed pre-state and input.
 
-Both backends share the parser and the elaborator, [`ir.fnl`](../src/lemma-machines/ir.fnl).
+Both backends share the parser and the elaborator, [`ir.fnl`](../hosts/fennel/src/lemma-machines/ir.fnl).
 An elaboration mistake, such as a wrong type or a misread form, reaches both identically and is invisible to the differential.
 The differential checks the emitter, the macro path and the interpreter's evaluation against each other; only the handwritten fixtures check the meaning of the source.
 The existing Quint and Apalache evidence from `check-machines` is retained and unchanged.

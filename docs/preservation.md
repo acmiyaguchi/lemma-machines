@@ -9,12 +9,12 @@ It gives no liveness guarantee or guarantee about effects performed by the calle
 
 ## From source to decisions
 
-The [Fennel macro](../src/lemma-machines/macros.fnl) elaborates the [tutorial](../spec/machines/tutorial/machine.fnl) and emits Lua.
-The [Hy macro](../portable/lemma/macros.hy) passes the [Hy declaration](../portable/machines/counter.hy) through the portable checker and compiles generated Hy forms for Python.
-The [TypeScript reader](../portable/typescript/capture.cjs) inspects a [typed declaration](../portable/machines/counter.ts) and shares the portable checker with Hy.
-The [JavaScript backend](../portable/typescript/runtime.cjs) compiles the resulting data to closures.
-The three [v1 exports](portable-ir.md) agree byte for byte after removing only source locations.
-The [shared cases](../portable/README.md#shared-cases) also check handwritten trees because shared normalization can hide an error.
+The [Fennel macro](../hosts/fennel/src/lemma-machines/macros.fnl) elaborates the [tutorial](../examples/counter/machine.fnl) and emits Lua.
+The [Hy macro](../hosts/python/lemma/macros.hy) passes the [Hy declaration](../examples/counter/machine.hy) through the portable checker and compiles generated Hy forms for Python.
+The [TypeScript reader](../hosts/typescript/capture.cjs) inspects a [typed declaration](../examples/counter/machine.ts) and shares the portable checker with Hy.
+The [JavaScript backend](../hosts/typescript/runtime.cjs) compiles the resulting data to closures.
+The three [v1 exports](../ir/README.md) agree byte for byte after removing only source locations.
+The [shared cases](../hosts/python/README.md#shared-cases) also check handwritten trees because shared normalization can hide an error.
 
 For example, start at limit three and add one, then two.
 The second add exactly fills the remaining room.
@@ -25,13 +25,13 @@ The handwritten trace catches the wrong decision in JavaScript and TLC rejects t
 | Evidence | What was checked | Remaining assumptions |
 | --- | --- | --- |
 | Handwritten replay | 16 counter observations for all three exports on portable Lua and Python, plus the TypeScript export on JavaScript | Expected cases, trace adapters and untested source forms |
-| Exhaustive execution | The [bridge](../portable/bridge.fnl) checks the interpreter on TypeScript IR against compiled Fennel, then replays 3 initializations and 168 queries on portable Lua, Python and JavaScript | Native domain enumeration, state identity, runtime and comparison code |
+| Exhaustive execution | The [bridge](../conformance/bridge.fnl) checks the interpreter on TypeScript IR against compiled Fennel, then replays 3 initializations and 168 queries on portable Lua, Python and JavaScript | Native domain enumeration, state identity, runtime and comparison code |
 | Quint and Apalache | Fennel and Hy models pass simulation, induction and eight-step safety checks | Domain tables, invariant translation, adapter and solver |
 | TLC | Hy and TypeScript exports give 21 reachable states and 33 states in separate induction runs | Domain tables, TLA+ adapter and checker |
 | Relation comparison | The Fennel counter's native roots and decisions agree with Quint and TLC under the projections below | Observation code, graph decoding and the common IR |
 | Lean | `preservation` checks a typed stack compiler and `Counter.agrees` checks two handwritten counter definitions | Lean kernel, chosen definitions and their unverified connection to the repository |
 
-The [tutorial domain](../spec/machines/tutorial/domain.fnl) includes counts 0–3, limits 1–3, both modes, and notes absent, manual or limit.
+The [tutorial domain](../examples/counter/domain.fnl) includes counts 0–3, limits 1–3, both modes, and notes absent, manual or limit.
 The input choices are add 0–4, reset and stop with absent or manual reason.
 The checks support count bounds, counting strictly below the limit, notes only while stopped and at most one enabled action per input in this domain.
 Outside the domain the handwritten cases test selected behavior, including checked overflow on an unreachable state.
@@ -52,7 +52,7 @@ For each state and input compare two observations independently.
   Reading the new first field would give (2, 2).
 
 Both backends receive separate copies.
-The [differential runner](../spec/machines/differential.fnl) compares the arguments after the calls, including rejected calls.
+The [differential runner](../verification/replay/differential.fnl) compares the arguments after the calls, including rejected calls.
 This detects observable changes at return and leaves transient writes and object identity outside the check.
 An evaluation error on typed comparison data fails validation, even when both sides raise.
 
@@ -81,7 +81,7 @@ nix develop .#typescript -c make turn-correspondence
 nix develop .#typescript -c make typescript-consumer
 nix develop .#typescript -c make typescript
 VALIDATE=1 nix develop -c make explore
-VALIDATE=1 nix develop -c make explore MACHINE=spec/machines/turn
+VALIDATE=1 nix develop -c make explore MACHINE=examples/turn
 nix develop -c make correspondence
 nix develop -c make models
 nix develop -c make portable-models
@@ -90,17 +90,17 @@ make proofs
 
 ### Observed Lua behavior
 
-The [explorer](../spec/machines/explorer.fnl) compares compiled Lua with the independent interpreter before enqueueing successors.
+The [explorer](../verification/exploration/explorer.fnl) compares compiled Lua with the independent interpreter before enqueueing successors.
 A disagreement includes the shortest discovered prefix (parameter choice followed by input choices), the failing one-based query index and its arguments and first differing value.
 An initialization mismatch has an empty prefix.
 A state limit, escape, missing roots, invariant failure or overlapping guards precludes a complete result.
 
 | Domain | Parameter tuples | Distinct roots | Reachable states | Queries | Disabled | Accepted |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Counter](../spec/machines/tutorial/domain.fnl) | 3 | 3 | 21 | 168 | 117 | 51 |
-| [Turn](../spec/machines/turn/domain.fnl) | 9 | 6 | 53 | 2279 | 1935 | 344 |
+| [Counter](../examples/counter/domain.fnl) | 3 | 3 | 21 | 168 | 117 | 51 |
+| [Turn](../examples/turn/domain.fnl) | 9 | 6 | 53 | 2279 | 1935 | 344 |
 
-The [negative controls](../tests/preservation_test.fnl) edit emitted forms after elaboration.
+The [negative controls](../verification/replay/preservation_test.fnl) edit emitted forms after elaboration.
 The overlapping swap example isolates runtime priority from the separate determinism check.
 An incorrect reset to one at limit two survives all invariants.
 After initializing with two and adding two, reset must return count zero.
@@ -108,17 +108,17 @@ The validator reports the wrong field even though counting at one is legal.
 
 ### Finite model evidence
 
-By default the [correspondence driver](../scripts/machines/correspondence.fnl) checks the counter with limits 1 through 3, adds 0 through 4, reset and stops with absent or manual reason.
+By default the [correspondence driver](../verification/machines/correspondence.fnl) checks the counter with limits 1 through 3, adds 0 through 4, reset and stops with absent or manual reason.
 The native search must finish and reject overlaps.
 Compare all roots and all eight inputs from every reachable state, including disabled ones.
 Equality at every root and closure under the same labeled successors rule out both missing and extra reachable edges.
 
-* The [Quint comparison](../scripts/lib/quint-relation.fnl) runs 172 deterministic assertions over the generated pure definitions.
+* The [Quint comparison](../verification/lib/quint-relation.fnl) runs 172 deterministic assertions over the generated pure definitions.
   One checks the parameter and input sets, three check initialization and 168 check acceptance, guard membership and count, selected name and every accepted successor.
   Disabled inputs have zero enabled guards, action label `none` and the original state as the pure successor function's fallback.
   This covers the pure relation and excludes the nondeterministic driver, bookkeeping variable and terminal stutter.
   Sampling or bounded simulation alone would give partial coverage.
-* The [TLC comparison](../scripts/lib/tlc-relation.fnl) explores the generated Init and Next with the state-only VIEW removed so parallel inputs remain distinguishable.
+* The [TLC comparison](../verification/lib/tlc-relation.fnl) explores the generated Init and Next with the state-only VIEW removed so parallel inputs remain distinguishable.
   The observer records the first true guard name and TLC checks determinism.
   The filled DOT nodes give roots and the destination choice identifies each edge's input by position in the domain.
   Project away the previous choice and label, retain actual self-loops and compare sets in both directions.
@@ -133,32 +133,32 @@ A compile failure, unmatched edit or surviving mutant fails the command.
 
 ### What carries over to turn
 
-The [TypeScript](../portable/machines/turn.ts), [Fennel](../spec/machines/turn/machine.fnl) and [Hy](../portable/machines/turn.hy) declarations give identical canonical v1 trees after removing only source locations.
-Ten [handwritten turn observations](../portable/observations.py) test decisions including a steering reset after a prior refusal, an aborted reply with calls and a provider error.
+The [TypeScript](../examples/turn/machine.ts), [Fennel](../examples/turn/machine.fnl) and [Hy](../examples/turn/machine.hy) declarations give identical canonical v1 trees after removing only source locations.
+Ten [handwritten turn observations](../conformance/observations.py) test decisions including a steering reset after a prior refusal, an aborted reply with calls and a provider error.
 These expectations are independent of the reachable queries.
 
 #### Domain and executable behavior
 
 Run `nix develop .#typescript -c make typescript-check CASE=turn` without a solver.
-The [turn domain](../spec/machines/turn/domain.fnl) uses limits 1–3 and tool choice absent, `"none"` or `"auto"`.
+The [turn domain](../examples/turn/domain.fnl) uses limits 1–3 and tool choice absent, `"none"` or `"auto"`.
 State fields range over six phases, remaining budget 0–3, both disabled flags, refusals 0–2, an optional cap flag and an optional error string drawn from `"probe"` and the machine's error literals.
 There are 40 replies from five stop values, two call flags, two steering flags and error absent or `"probe"`.
 Two `polled` choices and one `settled` choice give 43 inputs.
 
-The [bridge](../portable/bridge.fnl) runs the interpreter on the TypeScript export and compares it with compiled Fennel at all nine initializations and every reachable query.
+The [bridge](../conformance/bridge.fnl) runs the interpreter on the TypeScript export and compares it with compiled Fennel at all nine initializations and every reachable query.
 Absent and `"auto"` yield equal states at each limit, so there are six distinct roots.
-The [coverage check](../portable/ts_coverage.py) independently enumerates the parameter and input sets and requires every input exactly once at each reached state.
+The [coverage check](../conformance/ts_coverage.py) independently enumerates the parameter and input sets and requires every input exactly once at each reached state.
 Two controls replace a parameter tuple or a disabled query with a duplicate that yields the same result.
 Both must fail even though all totals stay the same.
 Checked Lua, Python and JavaScript agree with the native result on all 2,288 observations, including 1,935 disabled inputs and 344 accepted transitions.
-The [JavaScript driver](../portable/typescript/replay.cjs) receives declarations and queries without expected outcomes.
+The [JavaScript driver](../hosts/typescript/replay.cjs) receives declarations and queries without expected outcomes.
 It freezes the caller's records, probes `enabled` independently and checks both step APIs for fresh results or matching failures.
 
 Changing only JavaScript to lose the second refusal produces the first mismatch at `post.refusals` on event 1,625.
 Initialize with limit two and tool choice `"none"`, send a `"length"` reply with calls, no error and no steering, then settle.
 Repeat the same reply.
 The expected count is two and the faulty runtime returns one.
-The [report](../portable/ts_replay.py) reconstructs the shortest discovered prefix, failing input and first difference.
+The [report](../hosts/typescript/ts_replay.py) reconstructs the shortest discovered prefix, failing input and first difference.
 
 The independent [steering contract](steering-contract.md) applies to 80 JavaScript transitions, including 20 with a prior refusal.
 It finds no violations on the original and exactly 20 at `post.refusals` when the TypeScript helper keeps earlier refusals.
@@ -190,8 +190,8 @@ The comparison trusts the domain builder, literal encoding, observer instrumenta
 
 #### Application guarantee
 
-The [external application](../portable/typescript/consumer.cts) type-checks against a generated declaration file and runs on Node with only the built policy.
-For callers following the assumptions above, relation equality and the finite invariant checks support deterministic dispatch and the following [state properties](../spec/machines/turn/machine.fnl).
+The [external application](../hosts/typescript/consumer.cts) type-checks against a generated declaration file and runs on Node with only the built policy.
+For callers following the assumptions above, relation equality and the finite invariant checks support deterministic dispatch and the following [state properties](../examples/turn/machine.fnl).
 
 * Budget is nonnegative and every request has positive budget.
 * Refusals lie between zero and two, with fewer than two at a request.

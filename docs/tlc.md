@@ -12,25 +12,25 @@ No such compatibility claim is made here.
 
 ```sh
 nix develop -c make tlc
-SHOW_TRACE=1 nix develop -c make tlc MACHINES=spec/machines/tutorial
+SHOW_TRACE=1 nix develop -c make tlc MACHINES=examples/counter
 nix develop -c make counts
 nix develop -c make check-machines
 ```
 
-The [TLC driver](../scripts/machines/tlc.fnl) uses TLC 2.19 from the pinned Apalache assembly, one worker and a 1 GiB heap.
+The [TLC driver](../verification/machines/tlc.fnl) uses TLC 2.19 from the pinned Apalache assembly, one worker and a 1 GiB heap.
 It checks every machine directory by default and removes temporary files.
 To keep a generated model for inspection, run the following in the Nix shell.
 
 ```sh
 work=$(mktemp -d)
-fennel scripts/machines/gen-tla.fnl spec/machines/turn/machine.fnl spec/machines/turn/domain.fnl "$work"
+fennel verification/machines/gen-tla.fnl examples/turn/machine.fnl examples/turn/domain.fnl "$work"
 (cd "$work" && tlc -workers 1 -deadlock Machine)
 (cd "$work" && tlc -workers 1 -deadlock -config Induction.cfg Machine)
 ```
 
 ## Interpretation
 
-[The emitter](../src/lemma-machines/tla.fnl) accepts the elaborated machine and domain bounds.
+[The emitter](../verification/tla/tla.fnl) accepts the elaborated machine and domain bounds.
 It uses distinct prefixes and bytewise hex encoding for identifiers, and hex-encoded strings for literal equality.
 Options are empty or singleton tuples, so absence and present false differ.
 Each input is a shared record with a variant tag and typed fillers for unused fields.
@@ -55,7 +55,7 @@ Closure checks every accepted input there.
 A counterexample from this second run can start in an unreachable state.
 The root has choice zero and replay uses its snapshot directly, without inventing an initializer.
 
-[The parser](../spec/machines/tlc.fnl) handles TLC's initial violation and numbered state formats for these generated values.
+[The parser](../verification/tla/tlc.fnl) handles TLC's initial violation and numbered state formats for these generated values.
 [Replay](exploration.md) checks every snapshot and selected branch on both execution paths.
 For overlap, TLC identifies the state where determinism fails.
 Replay supplies an offending input there and checks its first-match successor.
@@ -79,7 +79,7 @@ Inductive states satisfy the conjunction before taking a step.
 | Shape control | 8 | 8 | 8 |
 | Single field | 4 | 4 | 4 |
 
-[The count check](../scripts/machines/counts.fnl) independently evaluates the generated Quint functions over sets for the counter and turn.
+[The count check](../verification/machines/counts.fnl) independently evaluates the generated Quint functions over sets for the counter and turn.
 It starts from every valid parameter tuple and unions all accepted successors through the configured depth.
 It requires the resulting set to be closed under another expansion and to match the native count.
 Both passed at depths 8 and 12 respectively.
@@ -97,8 +97,8 @@ To measure explicit induction growth, change only the turn domain's remaining-bu
 For example, in the Nix shell use the scratch directory above.
 
 ```sh
-sed 's/:remaining \[0 3\]/:remaining [0 39]/' spec/machines/turn/domain.fnl > "$work/domain.fnl"
-fennel scripts/machines/gen-tla.fnl spec/machines/turn/machine.fnl "$work/domain.fnl" "$work"
+sed 's/:remaining \[0 3\]/:remaining [0 39]/' examples/turn/domain.fnl > "$work/domain.fnl"
+fennel verification/machines/gen-tla.fnl examples/turn/machine.fnl "$work/domain.fnl" "$work"
 (cd "$work" && timeout 30s tlc -workers 1 -deadlock -config Induction.cfg Machine)
 ```
 
