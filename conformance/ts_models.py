@@ -55,7 +55,7 @@ def check(work, case):
         print("TLC caught the overlapping TypeScript guard (Deterministic)")
     else:
         start = time.monotonic()
-        subprocess.run([conformance.FENNEL, "scripts/machines/correspondence.fnl", work, path],
+        subprocess.run([conformance.FENNEL, "verification/correspondence/check.fnl", work, path],
                        cwd=conformance.ROOT, check=True)
         print(f"Turn model correspondence took {time.monotonic() - start:.1f}s")
         # This policy defect passes the invariants. Only independent

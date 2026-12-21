@@ -2,9 +2,9 @@
 (local f (require :fennel))
 (local wire (require :lemma-machines.wire))
 (local backend (require :hosts.fennel.lua))
-(local runner (require :spec.machines.fixtures.runner))
-(local interp (require :spec.machines.interpreter))
-(local diff (require :spec.machines.differential))
+(local runner (require :verification.fixtures.runner))
+(local interp (require :verification.reference.interpreter))
+(local diff (require :verification.replay.differential))
 
 (fn reference [m]
   (let [h (interp.load m true)]
@@ -65,8 +65,8 @@
 ;; The interpreter uses the supplied export. The compiled side uses the
 ;; original Fennel module, so disagreements fail before replay elsewhere.
 (fn relation [m filename domain-file]
-  (let [explorer (require :spec.machines.explorer)
-        domain (require :lemma-machines.domain)
+  (let [explorer (require :verification.exploration.explorer)
+        domain (require :verification.domains.domain)
         src {: filename :text (runner.read-file filename)}
         d (domain.build m (f.dofile domain-file))
         variants (collect [_ i (ipairs m.inputs)] i.kind i.fields)

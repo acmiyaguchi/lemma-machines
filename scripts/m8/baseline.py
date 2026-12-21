@@ -31,6 +31,7 @@ def validate(inventory, output):
     errors = []
     for name, group in inventory['discovery'].items():
         actual = {p for pattern in group['patterns'] for p in glob.glob(pattern, recursive=True)}
+        actual.difference_update(group.get('exclude', []))
         expected = set(group['files'])
         if actual != expected:
             errors.append(f'{name}: missing {sorted(expected - actual)}; added {sorted(actual - expected)}')

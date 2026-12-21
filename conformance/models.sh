@@ -5,8 +5,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 (cd hosts/python && uv run --locked python -m lemma export ../../examples/counter/machine.hy) > "$work/counter.ir"
 (cd hosts/python && PYTHONPATH=.:../../conformance uv run --locked python ../../conformance/run_bridge.py models "$work/counter.ir" "$work")
-fennel scripts/spec/check.fnl "$work"
-SPEC_VERIFY_JOBS=1 fennel scripts/spec/verify.fnl "$work"
+fennel verification/quint/scripts/check.fnl "$work"
+SPEC_VERIFY_JOBS=1 fennel verification/quint/scripts/verify.fnl "$work"
 (cd "$work" && tlc -workers 1 -deadlock Machine && tlc -workers 1 -deadlock -config Induction.cfg Machine)
 refs=${TLA_EXAMPLES:-"$work/upstream"}
 sh examples/reference/fetch.sh "$refs"

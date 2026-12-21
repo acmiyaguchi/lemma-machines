@@ -39,6 +39,7 @@
       ]
     },
     "models": {
+      "exclude": ["examples/chord/machine.fnl"],
       "patterns": [
         "verification/fixtures/*/machine.fnl",
         "examples/*/machine.fnl"

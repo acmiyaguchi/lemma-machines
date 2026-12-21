@@ -34,8 +34,6 @@
 ;; Env: QUINT, APALACHE (default apalache-mc), SPEC_VERIFY_JOBS, SPEC_VERIFY_DEEP,
 ;;      SPEC_VERIFY_PORT (first server port, default 18822).
 
-(local fennel (require :fennel))
-(set fennel.path (.. fennel.path ""))
 
 (local proc (require :verification.lib.proc))
 (local {: env : q} proc)

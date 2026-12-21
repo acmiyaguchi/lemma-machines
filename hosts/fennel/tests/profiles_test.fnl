@@ -3,7 +3,7 @@
 (local fennel (require :fennel))
 (local interp (require :verification.reference.interpreter))
 (local runner (require :verification.fixtures.runner))
-(local portable (require :portable.lua))
+(local portable (require :hosts.fennel.lua))
 
 (fn checked [path]
   (portable.compile (assert (interp.parse (runner.read-file path) path))))
@@ -12,7 +12,7 @@
   (fn []
     (it "checks intermediates even when the mathematical result fits"
         (fn []
-          (let [path "portable/machines/probe.fnl"
+          (let [path "ir/fixtures/probe/machine.fnl"
                 native (fennel.eval (.. "(import-macros {: defmachine} :lemma-machines.macros) "
                                      (runner.read-file path)))
                 strict (checked path)]

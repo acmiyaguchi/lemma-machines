@@ -51,8 +51,6 @@
 ;;      witnessed violated rows too); `make check-spec-full` sets the last two
 ;;      and SPEC_SAMPLES=20000.
 
-(local fennel (require :fennel))
-(set fennel.path (.. fennel.path ""))
 
 (local proc (require :verification.lib.proc))
 (local {: env : q} proc)

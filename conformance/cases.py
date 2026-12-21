@@ -10,9 +10,6 @@ CASES = {
 }
 
 def source(case, extension):
-    if extension == "fnl" and case in ("counter", "turn"):
-        directory = "tutorial" if case == "counter" else "turn"
-        return ROOT / "spec/machines" / directory / "machine.fnl"
     return ROOT / (CASES[case] + "." + extension)
 
 
