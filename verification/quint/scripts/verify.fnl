@@ -68,10 +68,10 @@
                                                                                 "\t")
                                                                             "([^\t]*)\t")]
                                                   f)]
-                (table.insert out {: dir : main : invs : mode : steps : secs})))))
-        (when (= before (length out))
-          (io.stderr:write (.. "error: no obligations in " dir "/verify.tsv\n"))
-          (os.exit 2))))
+                (table.insert out {: dir : main : invs : mode : steps : secs}))))
+          (when (and (= file :verify.tsv) (= before (length out)))
+            (io.stderr:write (.. "error: no obligations in " dir "/verify.tsv\n"))
+            (os.exit 2)))))
     out))
 
 (fn listening? [port]
@@ -165,39 +165,39 @@
     (when (not (proc.ok? (.. "command -v " (q tool) " >/dev/null 2>&1")))
       (io.stderr:write (.. "error: " tool " not found (use nix develop)\n"))
       (os.exit 127)))
-    (assert (and (= :integer (math.type JOBS)) (> JOBS 0)) "invalid SPEC_VERIFY_JOBS")
-    (local slots (math.min JOBS (length obs)))
-    (assert (and (= :integer (math.type PORT0)) (> PORT0 0) (<= PORT0 (- 65536 slots)))
-            "invalid SPEC_VERIFY_PORT range")
-    (for [k 0 (- slots 1)]
-      (when (listening? (+ PORT0 k))
-        (io.stderr:write (.. "error: Apalache port " (+ PORT0 k) " already in use\n"))
-        (os.exit 1)))
-    (let [work (proc.mktemp-dir :fen-spec-verify)
-          servers (start-servers! work slots)
-          results {}
-          timeout? (proc.ok? "command -v timeout >/dev/null 2>&1")]
-      (let [(ok? err) (if servers
-                          (pcall proc.pool!
-                                 (icollect [i ob (ipairs obs)]
-                                   (obligation-job results i ob timeout?))
-                                 slots)
-                          true)]
-        (when servers (stop-servers! servers))
-        (proc.rm-rf work)
-        (when (not ok?) (error err 0)))
-      (var fail (if servers 0 1))
-      (each [i _ (ipairs obs)]
-        (let [r (. results i)]
-          (if r
-              (do
-                (io.write r)
-                (when (string.find r "^FAIL") (set fail (+ fail 1))))
-              (set fail (+ fail 1)))))
-      (let [missing (- (length obs) (length (icollect [_ r (pairs results)] r)))]
-        (when (< 0 missing)
-          (print (.. "error: " missing " obligation(s) produced no result"))))
-      (print (.. "verify: " (length obs) " obligations, " fail " failed"))
-      (os.exit (if (= fail 0) 0 1))))
+  (assert (and (= :integer (math.type JOBS)) (> JOBS 0)) "invalid SPEC_VERIFY_JOBS")
+  (local slots (math.min JOBS (length obs)))
+  (assert (and (= :integer (math.type PORT0)) (> PORT0 0) (<= PORT0 (- 65536 slots)))
+          "invalid SPEC_VERIFY_PORT range")
+  (for [k 0 (- slots 1)]
+    (when (listening? (+ PORT0 k))
+      (io.stderr:write (.. "error: Apalache port " (+ PORT0 k) " already in use\n"))
+      (os.exit 1)))
+  (let [work (proc.mktemp-dir :fen-spec-verify)
+        servers (start-servers! work slots)
+        results {}
+        timeout? (proc.ok? "command -v timeout >/dev/null 2>&1")]
+    (let [(ok? err) (if servers
+                        (pcall proc.pool!
+                               (icollect [i ob (ipairs obs)]
+                                 (obligation-job results i ob timeout?))
+                               slots)
+                        true)]
+      (when servers (stop-servers! servers))
+      (proc.rm-rf work)
+      (when (not ok?) (error err 0)))
+    (var fail (if servers 0 1))
+    (each [i _ (ipairs obs)]
+      (let [r (. results i)]
+        (if r
+            (do
+              (io.write r)
+              (when (string.find r "^FAIL") (set fail (+ fail 1))))
+            (set fail (+ fail 1)))))
+    (let [missing (- (length obs) (length (icollect [_ r (pairs results)] r)))]
+      (when (< 0 missing)
+        (print (.. "error: " missing " obligation(s) produced no result"))))
+    (print (.. "verify: " (length obs) " obligations, " fail " failed"))
+    (os.exit (if (= fail 0) 0 1))))
 
 (main arg)

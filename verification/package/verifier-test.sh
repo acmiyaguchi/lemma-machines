@@ -54,6 +54,11 @@ case "$1" in
       rejected env FENNEL_PATH="$fennel_path" fennel "$runner" "$work/incomplete-$helper"
       expect "no "
     done
+    # A deep obligation cannot substitute for an empty required manifest.
+    cp "saved model/verify.tsv" "$work/incomplete-verify/verify-deep.tsv"
+    rejected env FENNEL_PATH="$fennel_path" SPEC_VERIFY_DEEP=1 fennel \
+      "$root/verification/quint/scripts/verify.fnl" "$work/incomplete-verify"
+    expect "no obligations in $work/incomplete-verify/verify.tsv"
     "$verify" --generate-only ticks.fnl "my bounds.fnl" >stdout.qnt 2>"$log"
     cmp stdout.qnt "saved model/model.qnt" || fail "generation to stdout differs"
     rejected env QUINT=missing-quint "$verify" ticks.fnl "my bounds.fnl"
