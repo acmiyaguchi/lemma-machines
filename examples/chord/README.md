@@ -219,6 +219,11 @@ stabilize-2 stabilize-1 notify-3 stabilize-3 notify-4 stabilize-4 notify-1
 Peer 2 writes its ID into mailbox 3 and peer 1 immediately overwrites it.
 Every repeatedly enabled maintenance tag runs, but peer 2 remains off the ring.
 The [test](progress_test.fnl) checks the mailbox values, exact loop closure and replay.
+The [delivery observer](delivery.fnl) identifies one notification by its issuing step in a corrected-machine replay.
+A later send to the same receiver replaces the obligation even if the sender ID is unchanged.
+A receiver failure cancels it, while a sender failure leaves it pending.
+Only a matching delivery before replacement or cancellation satisfies the obligation.
+This trace observation distinguishes individual messages without assuming reliable delivery.
 Both sizes have a fair counterexample.
 The native search considers all reachable starts and the negative TLC run starts immediately after the join.
 

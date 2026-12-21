@@ -45,3 +45,27 @@
                 (assert.same hit.path.state node.state)
                 (lib.verify-trace m (lib.capture m node)))
               (assert.is_nil (progress.check scheduled)))))))))
+
+(describe "notification identity"
+  (fn []
+    (local delivery (require :examples.chord.delivery))
+    (local m (protocol.corrected 2))
+    (fn observe [tags issued]
+      (delivery.observe m (history.play m tags) issued))
+    (it "cannot discharge a replaced obligation by delivering a later notification"
+      (fn []
+        (let [tags [:join-2-via-1 :stabilize-2 :stabilize-1 :notify-3]]
+          (assert.same {:issued 2 :sender 2 :receiver 3 :status :replaced :resolved 3}
+                       (observe tags 2))
+          (assert.are.equal :delivered (. (observe tags 3) :status)))
+        (let [tags [:stabilize-1 :stabilize-1 :notify-3]]
+          (assert.are.equal :replaced (. (observe tags 1) :status))
+          (assert.are.equal :delivered (. (observe tags 2) :status)))))
+    (it "distinguishes pending work from receiver failure and sender failure"
+      (fn []
+        (assert.are.equal :pending (. (observe [:stabilize-1] 1) :status))
+        (assert.are.equal :delivered
+          (. (observe [:join-2-via-1 :stabilize-2 :fail-2 :notify-3] 2) :status))
+        (let [tags [:join-2-via-1 :stabilize-2 :notify-3 :stabilize-1 :follow-1 :fail-2]]
+          (assert.has_error #(observe tags 4))
+          (assert.are.equal :cancelled (. (observe tags 5) :status)))))))
