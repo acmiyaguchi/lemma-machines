@@ -4,15 +4,20 @@ set -eu
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 node=$(command -v node)
+root=$(pwd)
 mkdir "$work/build" "$work/run"
 (cd hosts/python && PYTHONPATH=.:../typescript:../../conformance uv run --locked python ../typescript/ts_machine.py build ../../examples/turn/machine.ts "$work/build")
 # A user declaration named machine.ts retains its own basename, even when
 # its parent directory happens to share the name of a bundled example.
 mkdir -p "$work/turn" "$work/custom"
 cp examples/turn/machine.ts "$work/turn/machine.ts"
-(cd hosts/python && PYTHONPATH=.:../typescript:../../conformance uv run --locked python ../typescript/ts_machine.py build "$work/turn/machine.ts" "$work/custom")
-test -f "$work/custom/machine.cjs" && test -f "$work/custom/machine.d.cts"
-test ! -e "$work/custom/turn.cjs" && test ! -e "$work/custom/turn.d.cts"
+(cd "$work/turn" && PYTHONPATH="$root/hosts/python:$root/hosts/typescript:$root/conformance" uv run --project "$root/hosts/python" --locked python "$root/hosts/typescript/ts_machine.py" build machine.ts "$work/custom")
+test -f "$work/custom/machine.cjs"
+test -f "$work/custom/machine.d.cts"
+test ! -e "$work/custom/turn.cjs"
+test ! -e "$work/custom/turn.d.cts"
+test ! -e "$work/custom/.cjs"
+test ! -e "$work/custom/.d.cts"
 echo "Standalone machine.ts keeps its basename"
 cp hosts/typescript/consumer.cts "$work/build/"
 cd "$work/build"
