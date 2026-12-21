@@ -1,13 +1,13 @@
 # Typed policies in TypeScript
 
-The [turn policy](../machines/turn.ts) is a typed declaration with six phases, three input variants, twelve ordered actions and seven invariants.
+The [turn policy](../../examples/turn/machine.ts) is a typed declaration with six phases, three input variants, twelve ordered actions and seven invariants.
 The [compiler API reader](capture.cjs) checks the declaration against [contextual types](machine.d.ts) and inspects its syntax without executing the source.
-The [builder](../ts_machine.py) uses the [portable checker](../lemma/schema.py) to normalize and validate [v1 data](../../docs/portable-ir.md).
+The [builder](ts_machine.py) uses the [portable checker](../python/lemma/schema.py) to normalize and validate [v1 data](../../ir/README.md).
 Both the [JavaScript runtime](runtime.cjs) and the [finite models](../../scripts/machines/correspondence.fnl) consume this export.
 
 ## Run the application
 
-From the repository root with Nix flakes and [uv with Python 3.15](../README.md), run the self-contained example.
+From the repository root with Nix flakes and [uv with Python 3.15](../python/README.md), run the self-contained example.
 
 ```sh
 nix develop .#typescript -c make typescript-consumer
@@ -25,10 +25,10 @@ To build your own copy, enter the optional shell from the root.
 
 ```sh
 nix develop .#typescript
-cd portable
+cd hosts/python
 work=$(mktemp -d)
-uv run --locked python ts_machine.py build machines/turn.ts "$work"
-cp typescript/consumer.cts "$work/"
+PYTHONPATH=.:../typescript:../../conformance uv run --locked python ../typescript/ts_machine.py build ../../examples/turn/machine.ts "$work"
+cp ../typescript/consumer.cts "$work/"
 (cd "$work" && tsc --strict --target es2022 --module node16 --lib es2022 consumer.cts && node consumer.cjs)
 ```
 
@@ -51,11 +51,11 @@ The application owns input validation at external boundaries, I/O, retries and s
 The model assumes no edits between calls.
 
 For a local experiment, replace the source path with a trusted declaration.
-To inspect the export or use the original [counter](../machines/counter.ts), run these commands from `portable/` in the same shell.
+To inspect the export or use the original [counter](../../examples/counter/machine.ts), run these commands from `hosts/python/` in the same shell.
 
 ```sh
-uv run --locked python ts_machine.py export machines/turn.ts > "$work/turn.ir"
-uv run --locked python ts_machine.py emit machines/counter.ts > "$work/counter.cjs"
+PYTHONPATH=.:../typescript:../../conformance uv run --locked python ../typescript/ts_machine.py export ../../examples/turn/machine.ts > "$work/turn.ir"
+PYTHONPATH=.:../typescript:../../conformance uv run --locked python ../typescript/ts_machine.py emit ../../examples/counter/machine.ts > "$work/counter.cjs"
 node - "$work/counter.cjs" <<'JS'
 const counter = require(process.argv[2]);
 const first = counter.step(counter.initial(3n), { type: "add", by: 1n });
@@ -101,9 +101,9 @@ The reader checks both branches and the runtime evaluates only the selected one.
 A comparison with `undefined` on the right tests presence or absence.
 For example, `state.flag !== undefined` is true for present false.
 `defaultValue(input.v, state.a + 1n)` evaluates both arguments even when `v` is present.
-At the maximum signed integer the fallback overflows in the [probe](../machines/probe.ts).
+At the maximum signed integer the fallback overflows in the [probe](../../ir/fixtures/probe/machine.ts).
 The reader rejects `??` because its lazy fallback would hide that error.
-The [rejection cases](../ts_conformance.py) require source positions for incompatible branches, an invalid variant read, mutation, external capture, unsupported calls, name collisions and out-of-range literals.
+The [rejection cases](../../conformance/ts_conformance.py) require source positions for incompatible branches, an invalid variant read, mutation, external capture, unsupported calls, name collisions and out-of-range literals.
 
 ## Runtime contract
 
@@ -132,11 +132,11 @@ From the repository root, choose a target with `nix develop .#typescript -c make
 | `turn-correspondence` | Turn relation in Quint and TLC, model controls and the steering mutant |
 | `typescript` | All four cases, the consumer and both model targets |
 
-The [shared cases](../README.md#shared-cases) compare the three host exports after stripping only source locations.
+The [shared cases](../python/README.md#shared-cases) compare the three host exports after stripping only source locations.
 Hy and TypeScript share normalization, so the suite also checks independent trees and observations.
 The [Node replay driver](replay.cjs) receives field declarations and queries without expected answers.
 It freezes the caller's records and compares `step` with `stepWithAction` even on rejected calls.
-The [clear](../machines/clear.ts) control reverses actions that produce identical successors.
+The [clear](../../ir/fixtures/clear/machine.ts) control reverses actions that produce identical successors.
 Other controls expose an incorrect lazy default, sequential swap, arithmetic wraparound, overlap and a lost steering reset.
 
 The [finite comparison](../../docs/preservation.md#what-carries-over-to-turn) covers 53 reachable turn states and 43 inputs per state.

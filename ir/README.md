@@ -42,7 +42,7 @@ Names below are literal string keys. Brackets denote ordered sequences in this d
 | Type | kind is int, bool, str, enum (values [string]), option (of type), strlit (value string) or none |
 | Expression | op, type, at and the operands below |
 
-Literal `lit` carries value. `none` has no operands, `some` carries arg, state and input references carry field, and `var` carries name. A `call` carries name and args. Remaining operations carry args in evaluation order, using the [language operators](machine-language.md) including `=`, `not=`, `+`, `-`, `<`, `<=`, `>` and `>=`. Conditional args alternate condition and branch with a final fallback.
+Literal `lit` carries value. `none` has no operands, `some` carries arg, state and input references carry field, and `var` carries name. A `call` carries name and args. Remaining operations carry args in evaluation order, using the [language operators](../docs/machine-language.md) including `=`, `not=`, `+`, `-`, `<`, `<=`, `>` and `>=`. Conditional args alternate condition and branch with a final fallback.
 
 Sort state and variant fields and assignments by field name, variants by kind and distinct enum values by byte order. Preserve parameter, requirement, helper, action and invariant order. The optional diagnostic string `at` contains file and line. It participates in serialization. Use `ir.strip-locations` before writing to compare machines across source paths.
 
@@ -62,14 +62,17 @@ Slots follow the corresponding declaration order. Required slots contain their s
 
 ## Implementations and evidence
 
-The [Fennel exporter](../portable/README.md#exporting-fennel-from-another-project) elaborates trusted source and writes v1.
+The [Fennel exporter](../hosts/python/README.md#exporting-fennel-from-another-project) elaborates trusted source and writes v1.
 The Fennel reader checks canonical syntax by reprinting and assumes trusted elaborated data.
-The [Python codec](../portable/lemma/codec.py) additionally validates declarations, references and expression types.
+The [Python codec](../hosts/python/lemma/codec.py) additionally validates declarations, references and expression types.
 Pass the machine to the trace reader to check typed slots and action names.
 Malformed observations can deliberately supply invalid arguments.
 
-The [portable runners](../portable/README.md#portability-findings) check signed 64-bit arguments and intermediate arithmetic on both hosts.
+The [portable runners](../hosts/python/README.md#portability-findings) check signed 64-bit arguments and intermediate arithmetic on both hosts.
 The default Lua macro retains native arithmetic and expects well-typed records from callers.
-The [wire tests](../spec/machines/wire_test.fnl) and [four-way replay](../portable/conformance.py) compare selected observations against handwritten expectations.
+The [wire tests](../spec/machines/wire_test.fnl) and [four-way replay](../conformance/conformance.py) compare selected observations against handwritten expectations.
 Quint checks assume finite domains and mathematical integers.
 These checks do not establish compiler correctness or general equivalence.
+
+Representation fixtures for all three hosts are in [fixtures/](fixtures/).
+The [case registry](../conformance/cases.py) selects declarations, and [handwritten observations](../conformance/observations.py) provide independent expectations.
