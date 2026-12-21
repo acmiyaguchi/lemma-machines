@@ -11,13 +11,13 @@ The language should cover bounded, deterministic decisions that request effects.
 Parsing, unbounded collections, I/O and general computation belong in the host.
 
 Keep few core meanings and rewrite conveniences into them.
-Outputs are the only planned addition to the core, because a lost request cannot be observed in the state.
+[Outputs](machine-language.md#outputs) are the only addition to the core, because a lost request cannot be observed in the state.
 
 | Concept | Proposed forms |
 | --- | --- |
 | Data | Scalars, enums and options, plus fixed records and arrays |
 | Decisions | `on`, `choose`, `action` (shipped) |
-| Results | State update, `emit` |
+| Results | State update, `emit` (shipped) |
 | Reuse | `let`, `defn`, `for` |
 | Claims | `requires`, `invariant` and the existing transition checks |
 

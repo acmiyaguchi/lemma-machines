@@ -22,14 +22,14 @@
 (local operators {:and "/\\" :or "\\/" :not= "#" :>= ">=" :<= "<="
                   :< "<" :> ">" "=" "=" "+" "+" "-" "-"})
 
-(fn expr [e]
-  (let [args (icollect [_ a (ipairs (or e.args []))] (expr a))
+(fn expr [e ?vars]
+  (let [args (icollect [_ a (ipairs (or e.args []))] (expr a ?vars))
         [a b] args]
     (case e.op
       :lit (literal e.value)
       :none "<<>>"
-      :some (.. "<<" (expr e.arg) ">>")
-      :var (var-name e.name)
+      :some (.. "<<" (expr e.arg ?vars) ">>")
+      :var (or (?. ?vars e.name) (var-name e.name))
       :state (.. "s." (field e.field))
       :input (.. "inp." (field e.field))
       :call (call e.name args)
@@ -54,25 +54,56 @@
                     e (. given f.name)]
                 (.. k " |-> " (if e (expr e) initial "<<>>" (.. "s." k))))))))
 
-(fn input-records [m d]
+(fn shared-fields [variants]
   (let [types {}
         keys []]
-    (each [_ i (ipairs m.inputs)]
+    (each [_ i (ipairs variants)]
       (each [_ f (ipairs i.fields)]
         (when (not (. types f.name)) (table.insert keys f.name))
         (tset types f.name f.type)))
     (table.sort keys)
+    (values keys types)))
+
+(fn filler [t]
+  (case t.kind :bool false :int 0 :option nil :enum (. t.values 1) _ ""))
+
+;; One record per output with the fields of every kind, like the inputs.
+(fn output-records [m a]
+  (let [(keys types) (shared-fields m.outputs)]
+    (tuple (icollect [_ e (ipairs a.emit)]
+             (let [own (collect [_ f (ipairs e.fields)] f.field f.value)
+                   parts [(.. "tag |-> " (literal e.kind))]]
+               (each [_ k (ipairs keys)]
+                 (table.insert parts
+                   (.. (field k) " |-> "
+                       (case (. own k)
+                         v (expr v)
+                         _ (literal (filler (. types k)) (. types k))))))
+               (record parts))))))
+
+(fn property-body [m p]
+  (let [vars {:action "act"}]
+    (each [_ f (ipairs m.state)]
+      (tset vars (.. "pre." f.name) (.. "s." (field f.name)))
+      (tset vars (.. "post." f.name) (.. "post." (field f.name))))
+    (each [_ o (ipairs (or m.outputs []))]
+      (tset vars (.. "emitted." o.kind)
+            (.. "Len(SelectSeq(outs, LAMBDA o : o.tag = " (literal o.kind) "))")))
+    (.. "(inp.tag = " (literal p.tag) " /\\ " (expr p.condition vars) ") => "
+        (expr p.conclusion vars))))
+
+(fn input-records [m d]
+  (let [(keys types) (shared-fields m.inputs)]
     (tuple (icollect [_ row (ipairs d.inputs)]
              (let [parts [(.. "tag |-> " (literal row.type))]]
                (each [_ k (ipairs keys)]
                  (let [t (. types k)
-                       v (. row k)
-                       filler (case t.kind :bool false :int 0 :option nil :enum (. t.values 1) _ "")]
+                       v (. row k)]
                    (table.insert parts (.. (field k) " |-> "
-                                           (literal (if (= v nil) filler v) t)))))
+                                           (literal (if (= v nil) (filler t) v) t)))))
                (record parts))))))
 
-(fn M.model [m bounds]
+(fn M.model [m bounds ?properties]
   (let [d (domain.build m bounds)
         lines ["---- MODULE Machine ----" "EXTENDS Integers, Sequences"
                "VARIABLES s, choice" "Projection == s"]
@@ -113,12 +144,30 @@
       (let [id (.. "Inv" i)]
         (line id " == " (expr inv.expr))
         (table.insert checks id)))
+    (when (< 0 (length (or ?properties [])))
+      (line "ActionOf(inp) ==")
+      (each [i a (ipairs m.actions)]
+        (line "  IF " (. guards i) " THEN " (literal a.name) " ELSE"))
+      (line "  \"none\"")
+      (line "OutputsOf(inp) ==")
+      (when m.outputs
+        (each [i a (ipairs m.actions)]
+          (line "  IF " (. guards i) " THEN " (output-records m a) " ELSE")))
+      (line "  <<>>"))
+    ;; State predicates over every accepted input. The view may merge states
+    ;; reached by different choices, and a self-loop may leave s and choice
+    ;; unchanged, without hiding any judged step.
+    (each [i p (ipairs (or ?properties []))]
+      (line "OnProp" i "(inp, post, act, outs) == " (property-body m p))
+      (line "Prop" i " == \\A k \\in DOMAIN Inputs : Accept(Inputs[k]) => OnProp" i
+            "(Inputs[k], Successor(Inputs[k]), ActionOf(Inputs[k]), OutputsOf(Inputs[k]))"))
     (line "InDomain == s \\in States")
     (table.insert checks :InDomain)
     (line "Induction == s \\in States /\\ choice = 0 /\\ " (conjunction checks))
     (line "====")
     (values (table.concat lines "\n")
-            (.. "INIT Init\nNEXT Next\nVIEW Projection\nINVARIANT " (table.concat checks " ") "\n")
+            (.. "INIT Init\nNEXT Next\nVIEW Projection\nINVARIANT " (table.concat checks " ")
+                (table.concat (icollect [i _ (ipairs (or ?properties []))] (.. " Prop" i))) "\n")
             d)))
 
 M

@@ -86,12 +86,51 @@
         (let [r (explore text (differential.emitted-backend :renamed nil rename))]
           (assert.is_true edited)
           (assert.are.equal "outputs[1].type" (. r.mismatch :path)))))
-    (it "round-trip through expanded source and refuse version 1"
+    (it "round-trip through expanded source and version 2"
       (fn []
         (let [m (parse text)]
           (assert.are.same (ir.strip-locations m)
                            (ir.strip-locations (parse (expand.machine m))))
-          (assert.has_error #(wire.write :ir m) "version 1 cannot carry outputs"))))))
+          (let [text (wire.write :ir m)]
+            (assert.are.equal "(lemma-ir 2 " (string.sub text 1 12))
+            (assert.are.same m (wire.read :ir text))
+            ;; Each document has one valid version.
+            (assert.has_error #(wire.read :ir (.. "(lemma-ir 1 " (string.sub text 13)))
+                              "noncanonical encoding")
+            (assert.has_error #(wire.read :ir (.. "(lemma-ir 3 " (string.sub text 13)))
+                              "unsupported version 3")))))))
+
+(describe "version 2 replay"
+  (fn []
+    ;; The handwritten cases as trace events, run by the checked Lua adapter and
+    ;; the interpreter from an exported document alone.
+    (local conformance (require :verification.replay.conformance))
+    (local m (wire.read :ir (wire.write :ir (parse text))))
+    (local events
+      (icollect [_ c (ipairs (runner.load :verification/fixtures/cases/outputs.fnl))]
+        (let [variant (accumulate [found nil _ v (ipairs m.inputs)]
+                        (if (= v.kind c.input.type) v found))
+              e {:pre (wire.slots m.state c.pre) :input c.input.type
+                 :args (wire.slots variant.fields c.input) :enabled c.enabled}]
+          (if c.post
+              (do (set e.action (. c.enabled 1))
+                  (set e.post (wire.slots m.state c.post))
+                  (set e.outputs (wire.output-slots m c.outputs)))
+              (set e.failure :disabled))
+          e)))
+    (it "reproduces the expected outputs, and notices a reordered pair"
+      (fn []
+        (let [trace {:machine m.name : events}
+              text (wire.write :trace trace)]
+          (assert.are.equal "(lemma-trace 2 " (string.sub text 1 15))
+          (assert.are.equal text (conformance.replay m (wire.read :trace text)))
+          (var swapped false)
+          (each [_ e (ipairs events)]
+            (when (and e.outputs (= 2 (length e.outputs)))
+              (set swapped true)
+              (set e.outputs [(. e.outputs 2) (. e.outputs 1)])))
+          (assert.is_true swapped)
+          (assert.are_not.equal (wire.write :trace trace) (conformance.replay m trace)))))))
 
 (describe "output declarations"
   (fn []

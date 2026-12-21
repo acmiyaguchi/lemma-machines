@@ -59,13 +59,14 @@
                   (assert (not r.overlap?) (.. "overlapping actions for " input.type))
                   (when r.successor
                     (tset enabled input.type true)
-                    (table.insert edges {:tag input.type : choice :state r.successor :action r.action})))))
+                    (table.insert edges {:tag input.type : choice :state r.successor :action r.action
+                                         :outputs r.outputs})))))
             (let [(tag cursor) (if order (select-tag order enabled node.cursor) (values nil 1))]
               (each [_ e (ipairs edges)]
                 (when (or (not order) (= e.tag tag))
                   (let [to (intern {:state e.state :choice e.choice :prev node.path} cursor)]
                     (tset node.enabled e.tag true)
-                    (table.insert node.edges {:tag e.tag :choice e.choice :action e.action : to})))))))
+                    (table.insert node.edges {:tag e.tag :choice e.choice :action e.action :outputs e.outputs : to})))))))
         {: nodes : roots : env : h : src : m}))
     ;; Prefix reachability is unrestricted. Reset the scheduler at every cut.
     (if (next env.exclude)

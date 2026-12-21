@@ -1,5 +1,6 @@
 ;; Finite safety refinement at completed calls. Direct validation compares all
 ;; decisions. Projection allows hidden steps and checks visible inclusion only.
+;; A hidden step must emit nothing the output mapping keeps.
 (local interp (require :verification.reference.interpreter))
 (local domain (require :verification.domains.domain))
 (local explorer (require :verification.exploration.explorer))
@@ -19,7 +20,7 @@
 
 (fn key [record] (wire.write :trace record))
 
-(fn M.project [concrete abstract project label]
+(fn M.project [concrete abstract project label ?outputs]
   (assert (and (> (length concrete.roots) 0) (> (length abstract.roots) 0))
           "refinement requires nonempty root sets")
   (let [roots {} states {}
@@ -49,11 +50,14 @@
         (each [_ edge (ipairs node.edges) &until counts.failure]
           (let [input (. concrete.env.domain.inputs edge.choice)
                 (mapped action) (label input edge.action)
-                post (. projected edge.to)]
+                post (. projected edge.to)
+                emitted (or edge.outputs [])
+                shown (key (if ?outputs (?outputs emitted) emitted))]
             (if (= mapped :internal)
                 (do
                   (set counts.hidden (+ 1 counts.hidden))
-                  (when (not= pre post) (failure :stutter v edge)))
+                  (if (not= pre post) (failure :stutter v edge)
+                      (not= shown (key [])) (failure :hidden-output v edge)))
                 (let [expected (key (assert mapped "missing input projection"))
                       matching (accumulate [found nil _ e (ipairs (. abstract.nodes source :edges)) &until found]
                               (when (and (= action e.action)
@@ -62,7 +66,9 @@
                   (set counts.visible (+ 1 counts.visible))
                   (if (not matching) (failure :label v edge)
                       (not= post (key (. abstract.nodes matching.to :path :state)))
-                      (failure :successor v edge))))))))
+                      (failure :successor v edge)
+                      (not= shown (key (or matching.outputs [])))
+                      (failure :outputs v edge))))))))
     counts))
 
 M

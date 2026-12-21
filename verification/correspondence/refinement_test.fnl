@@ -66,3 +66,32 @@
           (let [result (refinement.project concrete abstract project rename)]
             (assert.are.equal kind result.failure)
             (assert.is_true (> (length (. (wire.read :trace result.trace) :events)) 0))))))))
+
+(describe "projected outputs"
+  (fn []
+    (fn machine [name body] (refinement.relation (source (.. "(defmachine " name " " body ")")) {}))
+    (local abstract
+      (machine :abstract "(state {:ready bool}) (init [] {:ready false}) (input :finish)
+        (output :done {}) (action complete :finish (not state.ready) {:ready true} (emit :done))"))
+    (fn concrete [prepare publish]
+      (machine :concrete (.. "(state {:done bool :busy bool}) (init [] {:done false :busy false})
+        (input :begin) (input :commit) (output :done {}) (output :log {})
+        (action prepare :begin (not (or state.done state.busy)) {:busy true} " prepare ")
+        (action publish :commit state.busy {:done true :busy false} " publish ")")))
+    (fn check [c ?outputs]
+      (refinement.project c abstract (fn [s] {:ready s.done})
+        (fn [i] (if (= i.type :commit) (values {:type :finish} :complete) :internal)) ?outputs))
+    (fn without-logs [outputs] (icollect [_ o (ipairs outputs)] (when (not= o.type :log) o)))
+    (it "requires equal visible outputs and silent hidden steps"
+      (fn []
+        (assert.same {:roots 1 :visible 1 :hidden 1} (check (concrete "" "(emit :done)")))
+        ;; The states agree in every case below.
+        (assert.are.equal :outputs (. (check (concrete "" "")) :failure))
+        (assert.are.equal :outputs (. (check (concrete "" "(emit :done) (emit :done)")) :failure))
+        (assert.are.equal :hidden-output (. (check (concrete "(emit :log)" "(emit :done)")) :failure))))
+    (it "applies an explicit output mapping and replays outputs"
+      (fn []
+        (let [c (concrete "(emit :log)" "(emit :log) (emit :done)")]
+          (assert.is_nil (. (check c without-logs) :failure))
+          (let [trace (wire.read :trace (. (check c) :trace))]
+            (assert.same [{:kind :log :args []}] (. trace.events 2 :outputs))))))))

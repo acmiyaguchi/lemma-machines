@@ -165,4 +165,14 @@
     (check filename (> (length jobs) 0) "missing verify")
     jobs))
 
+(fn M.transitions [m text filename]
+  "The on properties some verify form checks, for evaluation inside a model."
+  (let [seen {} out []]
+    (each [_ job (ipairs (M.parse m text filename))]
+      (each [_ p (ipairs job.properties)]
+        (when (and p.tag (not (. seen p.name)))
+          (tset seen p.name true)
+          (table.insert out p))))
+    out))
+
 M

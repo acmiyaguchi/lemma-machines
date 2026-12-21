@@ -17,4 +17,5 @@ A steered polling reply must reset earlier refusals.
 The steering mutant retains them and violates the independent contract even though the generated state invariants hold.
 The contract tests also reject deliberately overbroad preconditions.
 Cross-host conformance compares 2,279 bounded turn queries.
+The [request example](../turn-requests/machine.fnl) adds what the host must do after each step.
 These finite observations do not prove the compiler or unbounded behavior.

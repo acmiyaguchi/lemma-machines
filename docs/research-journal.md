@@ -61,3 +61,18 @@ The [recorded execution](../examples/chord/README.md#delivery-and-recovery) test
 The [Alloy comparisons](../examples/chord/README.md#alloy-comparison) also exposed a boundary of the reference.
 Its ordered-node successor is undefined at the largest identifier.
 The executable example uses circular increment for padding and checks that case separately.
+
+## 2026-12-21 — What does an output add that the state cannot show?
+
+The [turn policy](../examples/turn/machine.fnl) moves to `execute` when the model calls tools, and a host had to infer the request from that phase.
+We added [outputs](machine-language.md#outputs) to a [companion machine](../examples/turn-requests/machine.fnl) whose transitions equal the turn policy after erasing them.
+Dropping the tool request leaves all 53 reachable states and seven invariants intact.
+Only the handwritten outputs and an independent rule about each phase catch it.
+
+We kept outputs on the step and out of the model state.
+A repeated output on a self-loop would otherwise look like stuttering in TLA+.
+Both models now judge each accepted input directly, and the [heartbeat](../verification/fixtures/heartbeat/machine.fnl) loses one of two identical outputs as a control.
+
+Hy and TypeScript do not have outputs yet.
+No application outside Fennel uses them, and porting now would triple the cost of changing the design.
+Their readers reject version 2 by name.

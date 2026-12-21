@@ -1,4 +1,6 @@
-# Sequential machines and replay, version 1
+# Sequential machines and replay
+
+This page specifies version 1 and the [outputs](#version-2-outputs) that version 2 adds.
 
 This format describes a deterministic transition function and a separate enabled-action query. A model checker supplies its own domains, bounds and search strategy. No solver or host syntax is part of the machine.
 
@@ -18,7 +20,8 @@ Helpers are pure and can see their typed parameters and earlier helpers. Only ac
 [wire.fnl](../hosts/fennel/src/lemma-machines/wire.fnl) writes one ASCII form with one space between adjacent elements and no trailing newline. Read it as data with reader evaluation disabled. The symbols are the envelope and container tags and the boolean tokens `true` and `false`. Map those tokens explicitly if the host reads them as symbols.
 
 ```text
-document = (lemma-ir 1 machine) | (lemma-trace 1 trace)
+document = (lemma-ir version machine) | (lemma-trace version trace)
+version  = 1 | 2
 value    = true | false | integer | string | (seq value*) | (record entry+)
 entry    = (string value)
 ```
@@ -59,6 +62,33 @@ Slots follow the corresponding declaration order. Required slots contain their s
 (local encoded (wire.write :ir machine))
 (local handle (interp.load (wire.read :ir encoded)))
 ```
+
+## Version 2: outputs
+
+Version 2 adds one thing to version 1, an ordered list of outputs on each successful transition.
+A document uses version 2 exactly when it contains outputs, so every document has one valid encoding and version 1 documents keep their bytes.
+A reader names any version it does not support.
+
+| Record | Added fields |
+|---|---|
+| Machine | outputs [variant], nonempty and sorted by kind |
+| Action | emit [emission], possibly empty and in emission order |
+| Emission | kind (output variant), fields [assignment] |
+| Trace event | outputs [{kind, args}] on a successful transition, in emission order |
+
+An output variant has the shape of an input variant, and a field name has one type across all of them.
+Every action of the machine has `emit`, and every emission assigns every field of its kind.
+An option left out of the source is recorded as `none`.
+Fields are evaluated against the pre-state and input after an action is selected.
+Any evaluation error fails the whole step, so no successor or partial list is observable.
+In a trace, `args` are slots in declaration order, like those of an input.
+
+Outputs belong to a step and are not part of the state.
+Two steps may leave the same state and emit the same outputs, and a trace still records both events.
+Removing `outputs` and every `emit` gives a version 1 machine with the same transitions.
+
+The [Fennel codec](../hosts/fennel/src/lemma-machines/wire.fnl) reads and writes both versions, and the [checked Lua adapter](../hosts/fennel/lua.fnl) runs both.
+The Python and TypeScript hosts reject version 2 until an application there needs outputs.
 
 ## Implementations and evidence
 

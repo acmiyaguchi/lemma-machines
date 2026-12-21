@@ -58,11 +58,18 @@
     (f:write text)
     (f:close)))
 
-(fn generate [m domains source out]
+(fn companion [m dir]
+  "The transition properties of dir/verify.fnl, or none."
+  (let [path (.. dir :/verify.fnl)]
+    (case (proc.read path)
+      text ((. (require :verification.spec.parse) :transitions) m text path)
+      _ [])))
+
+(fn generate [m domains source out properties]
   (os.execute (.. "mkdir -p " (q out)))
-  (write (.. out :/model.qnt) (quint.model m domains source))
-  (write (.. out :/checks.tsv) (quint.checks m))
-  (write (.. out :/verify.tsv) (quint.verify m (or domains.steps 10))))
+  (write (.. out :/model.qnt) (quint.model m domains source properties))
+  (write (.. out :/checks.tsv) (quint.checks m properties))
+  (write (.. out :/verify.tsv) (quint.verify m (or domains.steps 10) properties)))
 
 (local mutants (require :verification.lib.mutants))
 
@@ -122,7 +129,7 @@
         work (proc.output "mktemp -d")
         out (.. work :/model)
         m (elaborate text source)]
-    (generate m domains source out)
+    (generate m domains source out (companion m dir))
     (report true (.. dir ": generated " (length m.actions) " actions, "
                      (length m.invariants) " invariants"))
     (report (proc.ok? (.. "fennel verification/quint/scripts/check.fnl " (q out)))
@@ -133,10 +140,10 @@
     (check-conformance dir m source out)
     (each [k row (ipairs (mutants.rows dir))]
       (let [mdir (.. work :/mutant k)
-            (ok err) (pcall #(generate (elaborate (mutants.replace-once text row.from
-                                                                row.to)
-                                                  source)
-                                       domains source mdir))]
+            (ok err) (pcall #(let [mutant (elaborate (mutants.replace-once text row.from
+                                                                           row.to)
+                                                     source)]
+                               (generate mutant domains source mdir (companion mutant dir))))]
         (if (not ok)
             (report false (.. dir ": mutant " k " did not generate: "
                               (tostring err)))

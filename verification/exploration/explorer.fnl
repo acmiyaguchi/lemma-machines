@@ -122,6 +122,7 @@
                         {:init (wire.slots m.params
                                  (collect [k p (ipairs m.params)] p.name (. choice k)))})]
           (set event.post (wire.slots m.state post))
+          (when a.outputs (set event.outputs (wire.output-slots m a.outputs)))
           (table.insert events event))
         (set pre post)))
     (wire.write :trace {:machine m.name : events})))

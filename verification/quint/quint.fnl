@@ -131,7 +131,7 @@
     :some (.. :Some (base e.type.of) "(" (expr e.arg vars) ")")
     :state (.. "s." (M.mangle e.field))
     :input (.. "i." (M.mangle e.field))
-    :var (M.mangle e.name)
+    :var (or (. vars e.name) (M.mangle e.name))
     :and (.. "(" (table.concat (args) " and ") ")")
     :or (.. "(" (table.concat (args) " or ") ")")
     :not (.. "not(" (. (args) 1) ")")
@@ -160,6 +160,8 @@
     (each [_ f (ipairs m.state)] (note f.type))
     (each [_ i (ipairs m.inputs)]
       (each [_ f (ipairs i.fields)] (note f.type)))
+    (each [_ o (ipairs (or m.outputs []))]
+      (each [_ f (ipairs o.fields)] (note f.type)))
     (each [_ p (ipairs m.params)] (note p.type))
     (each [_ h (ipairs m.helpers)]
       (note h.type)
@@ -222,11 +224,11 @@
       (set out next)))
   out)
 
-(fn input-shape [m]
-  "Field names (sorted) and types of the one Input record all kinds share."
+(fn input-shape [variants]
+  "Field names (sorted) and types of the one record all kinds share."
   (let [types {}
         order []]
-    (each [_ i (ipairs m.inputs)]
+    (each [_ i (ipairs variants)]
       (each [_ f (ipairs i.fields)]
         (when (not (. types f.name))
           (table.insert order f.name))
@@ -243,16 +245,15 @@
                              (.. (M.mangle f.name) ": " (lit v f.type))))
                          ", ") " }"))
 
-(fn M.input-literal [m input]
-  "A Lua input table as a Quint Input literal."
-  (let [(order types) (input-shape m)
-        kind (accumulate [k nil _ i (ipairs m.inputs)]
+(fn variant-literal [variants what input]
+  (let [(order types) (input-shape variants)
+        kind (accumulate [k nil _ i (ipairs variants)]
                (or k (and (= i.kind input.type) i)))
         own (collect [_ f (ipairs (or (and kind kind.fields) []))]
               f.name
               true)]
     (when (not kind)
-      (error (.. "undeclared input " (tostring input.type)) 0))
+      (error (.. "undeclared " what " " (tostring input.type)) 0))
     (.. "{ tag: " (quote-str input.type)
         (table.concat (icollect [_ n (ipairs order)]
                         (.. ", " (M.mangle n) ": "
@@ -263,6 +264,15 @@
                                       (zero t)
                                       (lit v t)))
                                 (zero (. types n)))))) " }")))
+
+(fn M.input-literal [m input]
+  "A Lua input table as a Quint Input literal."
+  (variant-literal m.inputs :input input))
+
+(fn M.output-literals [m outputs]
+  "A list of Lua output tables as a Quint List[Output] literal."
+  (.. "[" (table.concat (icollect [_ o (ipairs outputs)]
+                          (variant-literal m.outputs :output o)) ", ") "]"))
 
 (fn M.param-literals [m args]
   "Lua init arguments as Quint literals in parameter order; a missing
@@ -295,7 +305,10 @@
                                 (quote-str (or (. enabled 1) :none))))
         (when (not= nil c.post)
           (table.insert parts
-                        (.. "successor" on " == " (M.state-literal m c.post))))
+                        (.. "successor" on " == " (M.state-literal m c.post)))
+          (when m.outputs
+            (table.insert parts (.. "outputsOf" on " == "
+                                    (M.output-literals m (assert c.outputs c.id))))))
         (.. "and { " (table.concat parts ", ") " }"))))
 
 (fn M.conformance [m cases]
@@ -318,8 +331,23 @@
     (table.insert out "}")
     (.. (table.concat out "\n") "\n")))
 
-(fn M.model [m domains ?source]
-  "Quint text for machine m, checked over `domains`."
+(fn M.property-name [p] (.. "prop_" (M.mangle p.name)))
+
+(fn property-body [m p]
+  "Property p over one accepted step: s and i, then post, act and outs."
+  (let [vars {:action "act"}]
+    (each [_ f (ipairs m.state)]
+      (tset vars (.. "pre." f.name) (.. "s." (M.mangle f.name)))
+      (tset vars (.. "post." f.name) (.. "post." (M.mangle f.name))))
+    (each [_ o (ipairs (or m.outputs []))]
+      (tset vars (.. "emitted." o.kind)
+            (.. "outs.select(o => o.tag == " (quote-str o.kind) ").length()")))
+    (.. "(i.tag == " (quote-str p.tag) " and " (expr p.condition vars) ") implies "
+        (expr p.conclusion vars))))
+
+(fn M.model [m domains ?source ?properties]
+  "Quint text for machine m, checked over `domains`. ?properties are transition
+   properties (verification/spec/parse.fnl) judged on every accepted input."
   (let [module-name (camel m.name)
         names {}
         out []]
@@ -335,7 +363,8 @@
         q))
 
     (each [_ f (ipairs m.state)] (unique! f.name "state field"))
-    (let [(input-order input-fields) (input-shape m)]
+    (let [(input-order input-fields) (input-shape m.inputs)
+          (output-order output-fields) (input-shape (or m.outputs []))]
       (line "// Generated from " (or ?source m.name)
             " by verification.quint.quint. Do not edit.")
       (line "module " module-name " {")
@@ -354,6 +383,11 @@
             (table.concat (icollect [_ n (ipairs input-order)]
                             (.. ", " (unique! n "input field") ": "
                                 (qtype (. input-fields n))))) " }")
+      (when m.outputs
+        (line "  type Output = { tag: str"
+              (table.concat (icollect [_ n (ipairs output-order)]
+                              (.. ", " (M.mangle n) ": " (qtype (. output-fields n)))))
+              " }"))
       (line "")
       (each [_ h (ipairs m.helpers)]
         (line "  "
@@ -388,7 +422,20 @@
                         (table.concat (icollect [_ f (ipairs a.update)]
                                         (.. (M.mangle f.field) ": "
                                             (expr f.value {})))
-                                      ", ") " }")))))
+                                      ", ") " }")))
+          (when m.outputs
+            (line "  pure def o_" n "(s: State, i: Input): List[Output] = ["
+                  (table.concat
+                    (icollect [_ e (ipairs a.emit)]
+                      (let [own (collect [_ f (ipairs e.fields)] f.field f.value)]
+                        (.. "{ tag: " (quote-str e.kind)
+                            (table.concat
+                              (icollect [_ name (ipairs output-order)]
+                                (.. ", " (M.mangle name) ": "
+                                    (case (. own name)
+                                      v (expr v {})
+                                      _ (zero (. output-fields name))))))
+                            " }"))) ", ") "]"))))
 
       (fn chain [f ?else]
         (.. (table.concat (icollect [_ a (ipairs m.actions)]
@@ -407,6 +454,9 @@
             (chain #(.. "u_" (M.mangle $.name) "(s, i)") "s"))
       (line "  pure def actionOf(s: State, i: Input): str = "
             (chain #(quote-str $.name) "\"none\""))
+      (when m.outputs
+        (line "  pure def outputsOf(s: State, i: Input): List[Output] = "
+              (chain #(.. "o_" (M.mangle $.name) "(s, i)") "[]")))
       (line "")
       (line "  // Finite check domain.")
       (each [_ p (ipairs m.params)]
@@ -504,11 +554,23 @@
       (line "  val allInvariants = and { deterministic"
             (table.concat (icollect [_ inv (ipairs m.invariants)]
                             (.. ", inv_" (M.mangle inv.name)))) " }")
+      (when (< 0 (length (or ?properties [])))
+        (line "")
+        (line "  // Companion properties of every accepted step. Outputs belong to the")
+        (line "  // step, so a self-loop that emits is judged like any other step."))
+      (each [_ p (ipairs (or ?properties []))]
+        (let [n (M.property-name p)
+              outs (if m.outputs ", outs: List[Output]" "")
+              arg (if m.outputs ", outputsOf(s, i)" "")]
+          (line "  pure def on_" n "(s: State, i: Input, post: State, act: str" outs
+                "): bool = " (property-body m p))
+          (line "  val " n " = INPUTS.forall(i => accepts(s, i) implies on_" n
+                "(s, i, successor(s, i), actionOf(s, i)" arg "))")))
       (line "  val inductiveInv = and { s.in(STATES), last.in(LAST), allInvariants }")
       (line "}")
       (table.concat out "\n"))))
 
-(fn M.checks [m]
+(fn M.checks [m ?properties]
   "checks.tsv rows: every invariant must hold in simulation."
   (let [main (camel m.name)
         rows ["# main\tinvariant\texpect (holds|violated)\tissues (violated rows)"
@@ -516,15 +578,20 @@
     (each [_ inv (ipairs m.invariants)]
       (table.insert rows (.. main "\tinv_" (M.mangle inv.name) "\tholds")))
     (table.insert rows (.. main "\tallInvariants\tholds"))
+    (each [_ p (ipairs (or ?properties []))]
+      (table.insert rows (.. main "\t" (M.property-name p) "\tholds")))
     (.. (table.concat rows "\n") "\n")))
 
-(fn M.verify [m steps]
+(fn M.verify [m steps ?properties]
   "verify.tsv rows: induction over the whole STATES domain, plus a bounded
    check from the initial states."
   (let [main (camel m.name)]
     (.. "# main\tinvariants\tmode\tsteps\tseconds\twhy\n" main
         "\tinductiveInv\tinductive\t1\t300\tInduction over every typed state in the finite domain: the invariants hold at any depth.\n"
-        main "\tallInvariants\tbounded\t" steps
+        main "\tallInvariants"
+        (table.concat (icollect [_ p (ipairs (or ?properties []))]
+                        (.. " " (M.property-name p))))
+        "\tbounded\t" steps
         "\t300\tEvery behavior from every initial parameter choice up to this depth.\n")))
 
 (set M.camel camel)

@@ -11,6 +11,9 @@
 (local runner (require :verification.fixtures.runner))
 (local explorer (require :verification.exploration.explorer))
 (local tlc (require :verification.tla.tlc))
+(local parse (require :verification.spec.parse))
+(local safety (require :verification.spec.safety))
+(local graph (require :verification.spec.graph))
 
 (fn run [model cfg]
   (let [dir (proc.mktemp-dir :lemma-tlc)]
@@ -31,13 +34,26 @@
                  (or (text:match "Finished in (.-) at") "?")))
       (values count violation text))))
 
-(fn replay [src m d id text]
+(fn replay [src m d id text ?properties]
   (let [path (tlc.path text)
         last (. path (length path))
         h (interp.load m)
         index (tonumber (id:match "^Inv(%d+)$"))
-        name (and index (. m.invariants index :name))]
-    (if name
+        name (and index (. m.invariants index :name))
+        property (. (or ?properties []) (tonumber (or (id:match "^Prop(%d+)$") 0)))]
+    (if property
+        ;; TLC reports the state. Supply the input whose step breaks the rule.
+        (do
+          (var found false)
+          (each [i input (ipairs d.inputs) &until found]
+            (when (< 0 (length (interp.enabled h last.state input)))
+              (let [(successor action outputs) (interp.step h last.state input)]
+                (when (= false (safety.judge h property last.state input
+                                             {: successor : action : outputs}))
+                  (table.insert path {:choice i :state successor})
+                  (set found true)))))
+          (assert found "no step violates the property"))
+        name
         (assert (= name (explorer.bad-invariant h last.state name)) name)
         (= id :InDomain)
         (assert (not (d.contains? last.state)) "expected domain escape")
@@ -62,34 +78,51 @@
                                  original)}
         m (assert (interp.parse src.text filename))
         bounds (fennel.dofile (.. dir "/domain.fnl"))
-        (model cfg d) (tla.model m bounds)
+        companion (.. dir "/verify.fnl")
+        properties (case (proc.read companion)
+                     text (parse.transitions m text companion)
+                     _ [])
+        (model cfg d) (tla.model m bounds properties)
         expected (?. ?row :expect)
         ;; An earlier overlap can mask a later invariant violation. Use the
         ;; same named predicate as Quint for those negative controls.
         index (accumulate [idx nil i inv (ipairs m.invariants)]
                 (if (= expected (.. "inv_" (inv.name:gsub "-" "_"))) i idx))
+        prop (accumulate [idx nil i p (ipairs properties)]
+               (if (= expected (.. "prop_" (p.name:gsub "-" "_"))) i idx))
         target (and index (. m.invariants index :name))
-        cfg (if index (cfg:gsub "INVARIANT [^\n]+" (.. "INVARIANT Inv" index " InDomain")) cfg)
+        cfg (if index (cfg:gsub "INVARIANT [^\n]+" (.. "INVARIANT Inv" index " InDomain"))
+                prop (cfg:gsub "INVARIANT [^\n]+" (.. "INVARIANT Prop" prop " InDomain")) cfg)
+        ;; survives claims only that no generated invariant catches the edit.
+        cfg (if (= expected :survives) (cfg:gsub " Prop%d+" "") cfg)
         native (explorer.search m d nil target)]
     (print (.. dir " " (or (?. ?row :why) "reachable") " domain=" d.size))
     (let [(count violation text) (run model cfg)]
       (if (or (not expected) (= :survives expected))
           (do
-            (when violation (error (replay src m d violation text) 0))
+            (when violation (error (replay src m d violation text properties) 0))
             (assert (and native.complete? (= count native.states)) (runner.view native))
             (when (not ?row)
               (print (.. "  induction over " d.size " candidates"))
-              (let [(_ bad output) (run model (cfg:gsub "INIT Init" "INIT Induction"))]
+              ;; Properties are claims about reachable steps, not inductive ones.
+              (let [(_ bad output) (run model (-> cfg (: :gsub "INIT Init" "INIT Induction")
+                                                  (: :gsub " Prop%d+" "")))]
                 (when bad (error (replay src m d bad output) 0)))))
           (let [id (assert violation "TLC missed mutant")
-                (trace depth) (replay src m d id text)]
-            (assert (if target
+                (trace depth) (replay src m d id text properties)]
+            (assert (if prop (= id (.. "Prop" prop))
+                        target
                         (and (= id (.. "Inv" index)) (= :invariant native.failure)
                              (= native.name target))
                         (and (= expected :deterministic) (= id :Deterministic)
                              (= native.failure :overlap)))
                     (.. "unexpected TLC verdict " id " for " expected))
-            (assert (= depth (length native.path)) "different witness depths")
+            (let [path (if prop
+                           (safety.violation (graph.build src m {:name dir :domain d :exclude {}})
+                                             (. properties prop))
+                           native.path)]
+              (assert (= depth (length (assert path "native check missed the mutant")))
+                      "different witness depths"))
             (when (os.getenv :SHOW_TRACE) (print trace)))))))
 
 (each [_ dir (ipairs (if (> (length arg) 0) arg

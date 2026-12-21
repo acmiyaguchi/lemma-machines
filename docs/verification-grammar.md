@@ -190,6 +190,14 @@ An `on` condition is a boolean machine expression over `pre` and that tag's `inp
 The conclusion may also read `post` fields and the selected `action` name as a string.
 The verifier checks every accepted matching transition on admissible runs.
 It reports missing coverage when no such transition satisfies the condition.
+In a machine with [outputs](machine-language.md#outputs), the conclusion may also use `(emitted :kind)`, the number of outputs of that kind the step emitted.
+The [request companion](../examples/turn-requests/verify.fnl) requires `(= (emitted :run-tools) (if (= post.phase :execute) 1 0))` after every reply.
+
+`make models` and `make tlc` also evaluate each checked `on` property inside the generated model, when the companion is `verify.fnl` beside the machine.
+There it is named `prop_<name>`, which a mutant row may expect to be violated.
+Each model judges every accepted input in every state it reaches, so a self-loop that emits is not mistaken for a stuttering step.
+These model checks use `domain.fnl` and ignore the companion's own environment and scheduler.
+
 A disabled call contributes no edge, so use the separate [steering contract](steering-contract.md) to require acceptance itself.
 An initializer rejected by a requirement contributes no root.
 The differential checker compares rejection behavior and caller-owned arguments before dropping rejected choices.

@@ -33,12 +33,13 @@
             (set input.type e.input)
             (let [before (runner.view [s input])
                   (ok names) (pcall api.enabled s input)
-                  (success result action) (pcall api.step-with-action s input)]
+                  (success result action outputs) (pcall api.step-with-action s input)]
               (assert (= before (runner.view [s input])) "mutated caller")
               (when ok (set out.enabled names))
               (when (not success) (error result 0))
               (assert (not (or (rawequal result s) (rawequal result input))))
               (set out.action action)
+              (when m.outputs (set out.outputs (wire.output-slots m outputs)))
               result))))
     (let [(ok result) (pcall execute)]
       (if ok (set out.post (wire.slots m.state result))
@@ -80,6 +81,7 @@
                    :enabled r.enabled :action r.action}
                   {:init (wire.slots m.params
                            (collect [i p (ipairs m.params)] p.name (. d.params k i)))})]
+        (when r.outputs (set e.outputs (wire.output-slots m r.outputs)))
         (if post (set e.post (wire.slots m.state post))
             (set e.failure (diff.failure r.raised)))
         (table.insert events e)))

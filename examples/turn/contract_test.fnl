@@ -91,12 +91,16 @@
                 (fn []
                   ;; Evidence that the contract restates one rule, not the
                   ;; machine: every other mutant leaves steered polls intact.
+                  (var narrow 0)
                   (each [_ row (ipairs (mutant-rows))]
-                    (when (not= row.expect :survives)
+                    (when (or (= row.expect :deterministic)
+                              (string.find row.expect "^inv_"))
+                      (set narrow (+ narrow 1))
                       (let [r (contract.check (observe :compiled
                                                        (mutant-read row)))]
                         (assert.same [] (icollect [_ v (ipairs r.violations)]
-                                          (.. row.why ": " (show v)))))))))
+                                          (.. row.why ": " (show v)))))))
+                  (assert.equal 5 narrow)))
             (it "has a counterexample to each overbroad precondition"
                 (fn []
                   (let [ts (observe :compiled)]

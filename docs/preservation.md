@@ -96,6 +96,8 @@ The two pure mapping functions in the test hide preparation and project publicat
 Every projected concrete root must be an abstract root.
 Each visible input record and selected action must label an abstract edge with the projected endpoints.
 An internal edge must preserve the entire projected state.
+A visible edge must emit the same outputs as the abstract edge, in the same order, and an internal edge must emit none.
+Pass a fifth argument to map each concrete output list first, for example to drop log messages.
 Failure returns the reason and a concrete replay trace.
 The projection check covers accepted edges and permits extra abstract choices.
 Use the direct check when rejected calls and their diagnostics are observable.

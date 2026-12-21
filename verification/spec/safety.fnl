@@ -5,18 +5,45 @@
 (local graph (require :verification.spec.graph))
 (local M {})
 
+;; Judge one accepted step: true, false, or nil when the trigger is absent.
+(fn M.judge [h p pre input step]
+  (when (= input.type p.tag)
+    (let [vars {:action step.action}
+          env {: vars :helpers h.helpers : input}]
+      (each [k value (pairs pre)] (tset vars (.. "pre." k) value))
+      (when (interp.eval p.condition env)
+        (each [k value (pairs step.successor)] (tset vars (.. "post." k) value))
+        (each [_ o (ipairs (or h.ir.outputs []))] (tset vars (.. "emitted." o.kind) 0))
+        (each [_ o (ipairs (or step.outputs []))]
+          (let [k (.. "emitted." o.type)] (tset vars k (+ 1 (. vars k)))))
+        (interp.eval p.conclusion env)))))
+
+;; The first violating step in breadth-first order as an explorer path.
+(fn M.violation [g p]
+  (var found nil)
+  (each [_ node (ipairs g.nodes) &until found]
+    (each [_ e (ipairs node.edges) &until found]
+      (let [successor (. g.nodes e.to :path :state)]
+        (when (= false (M.judge g.h p node.path.state (. g.env.domain.inputs e.choice)
+                                {:action e.action :outputs e.outputs : successor}))
+          (set found [{:choice e.choice :state successor}])
+          (var cursor node.path)
+          (while cursor
+            (table.insert found 1 {:choice cursor.choice :state cursor.state})
+            (set cursor cursor.prev))))))
+  found)
+
 (fn observe [g p from edge]
   (if p.terminal
       (let [v (if edge edge.to from)]
         (when (and (= 0 (length (. g.nodes v :edges))) (not (graph.atom g v p.terminal)))
           :bad))
-      (and edge (= edge.tag p.tag))
-      (let [vars {:action edge.action}
-            env {: vars :helpers g.h.helpers :input (. g.env.domain.inputs edge.choice)}]
-        (each [k value (pairs (. g.nodes from :path :state))] (tset vars (.. "pre." k) value))
-        (when (interp.eval p.condition env)
-          (each [k value (pairs (. g.nodes edge.to :path :state))] (tset vars (.. "post." k) value))
-          (if (interp.eval p.conclusion env) :good :bad)))))
+      edge
+      (case (M.judge g.h p (. g.nodes from :path :state) (. g.env.domain.inputs edge.choice)
+                     {:action edge.action :outputs edge.outputs
+                      :successor (. g.nodes edge.to :path :state)})
+        true :good
+        false :bad)))
 
 (fn observed [value] {:op :atom :expr {:op :observed : value}})
 

@@ -326,6 +326,15 @@
                                     (fail where
                                           "let takes bindings and one expression"))
                                   (elab (. x 3) (bind (. x 2) env where) where))
+                                (and env.observation (= op :emitted))
+                                (let [name (.. "emitted." (tostring (. x 2)))]
+                                  (when (not= n 1)
+                                    (fail where "emitted takes one output kind"))
+                                  (when (not (. env.vars name))
+                                    (fail where
+                                          (.. "output " (tostring (. x 2))
+                                              " is not observable here")))
+                                  {:op :var : name :type INT :at where})
                                 (. env.helpers op)
                                 (let [h (. env.helpers op)
                                       args (args-of x env where)]
@@ -694,7 +703,11 @@
         (each [_ f (ipairs machine.state)]
           (tset vars (.. "pre." f.name) f.type)
           (when conclusion (tset vars (.. "post." f.name) f.type)))
-        (when conclusion (set vars.action STR))
+        (when conclusion
+          (set vars.action STR)
+          ;; How many outputs of each kind the step emitted.
+          (each [_ o (ipairs (or machine.outputs []))]
+            (tset vars (.. "emitted." o.kind) INT)))
         (expect (elab form {: vars : helpers : kind :input (by-name fields)
                             :observation true} where) BOOL where :predicate)))
 

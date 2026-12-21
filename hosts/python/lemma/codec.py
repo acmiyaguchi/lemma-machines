@@ -92,8 +92,10 @@ def read(kind, text, machine=None):
     require(len(forms) == 1, "expected one document")
     form = forms[0]
     require(type(form) is Expression and len(form) == 3 and
-            form[0] == Symbol("lemma-" + kind) and type(form[1]) is Integer
-            and int(form[1]) == 1, "unsupported envelope or version")
+            form[0] == Symbol("lemma-" + kind) and type(form[1]) is Integer,
+            "unsupported envelope")
+    # Version 2 adds outputs, which only the Fennel host runs so far.
+    require(int(form[1]) == 1, f"unsupported version {int(form[1])}")
     data = decode(form[2])
     require(text == write(kind, data, machine), "noncanonical v1 document")
     return data

@@ -53,17 +53,27 @@
                   (tset out (decode (. v 1)) (decode (. v 2)))))))
         out)))
 
+;; Outputs need version 2. Everything else keeps its version 1 bytes, so each
+;; document has exactly one valid version.
+(fn version [kind data]
+  (if (= kind :ir) (if data.outputs 2 1)
+      (= :table (type data.events))
+      (accumulate [v 1 _ e (ipairs data.events)]
+        (if (and (= :table (type e)) e.outputs) 2 v))
+      1))
+
 (fn M.write [kind data]
   (assert (or (= kind :ir) (= kind :trace)) "unknown format")
-  (assert (not (and (= kind :ir) data.outputs)) "version 1 cannot carry outputs")
-  (.. "(lemma-" kind " 1 " (encode data {}) ")"))
+  (.. "(lemma-" kind " " (version kind data) " " (encode data {}) ")"))
 
 (fn M.read [kind text]
   (let [forms (icollect [_ f (fennel.parser text)] f)
         [form] forms]
     (assert (and (= 1 (length forms)) (fennel.list? form)
                  (= 3 (length form)) (= (.. "lemma-" kind) (tostring (. form 1)))
-                 (= 1 (. form 2))) "unsupported envelope")
+                 (= :number (type (. form 2)))) "unsupported envelope")
+    (assert (or (= 1 (. form 2)) (= 2 (. form 2)))
+            (.. "unsupported version " (tostring (. form 2))))
     (let [data (decode (. form 3))]
       (assert (= text (M.write kind data)) "noncanonical encoding")
       data)))
@@ -75,6 +85,12 @@
       (if (= :option f.type.kind)
           (if (= nil v) [] [v])
           (do (assert (not= nil v) (.. "missing " f.name)) v)))))
+
+;; Outputs keep their order. Each names its kind and fills declared slots.
+(fn M.output-slots [m outputs]
+  (let [declared (collect [_ o (ipairs m.outputs)] o.kind o.fields)]
+    (icollect [_ o (ipairs outputs)]
+      {:kind o.type :args (M.slots (assert (. declared o.type) o.type) o)})))
 
 (fn M.unpack-slots [fields xs]
   (assert (= (length fields) (length xs)) "wrong slot count")

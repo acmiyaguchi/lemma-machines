@@ -30,6 +30,10 @@
                          :enabled names :action (. names 1)})
                       {:init []})]
         (set event.post (wire.slots m.state cursor.state))
+        (when (and m.outputs cursor.prev)
+          (let [(_ _ outputs) (machine.api.step-with-action cursor.prev.state
+                                                            (. d.inputs cursor.choice))]
+            (set event.outputs (wire.output-slots m outputs))))
         (table.insert events 1 event)
         (set cursor cursor.prev)))
     (values (wire.write :trace {:machine m.name : events}) events)))

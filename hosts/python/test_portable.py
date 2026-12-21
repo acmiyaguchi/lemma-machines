@@ -62,6 +62,14 @@ class CodecTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read("ir", f"(lemma-ir 1 {encode(bad)})")
 
+    def test_later_versions_are_refused_by_name(self):
+        text = write("ir", load("probe"))
+        for version in (2, 3):
+            with self.assertRaisesRegex(ValueError, f"unsupported version {version}"):
+                read("ir", text.replace("(lemma-ir 1 ", f"(lemma-ir {version} "))
+        with self.assertRaisesRegex(ValueError, "unsupported version 2"):
+            read("trace", '(lemma-trace 2 (record ("events" (seq)) ("machine" "m")))')
+
     def test_trace_slots(self):
         m = load("probe")
         a = observations.probe()
