@@ -22,6 +22,7 @@
 (set fennel.path (.. fennel.path ";./scripts/?.fnl;./hosts/fennel/src/?.fnl"))
 
 (local proc (require :verification.lib.proc))
+(local discovery (require :verification.machines.discovery))
 (local {: env : q} proc)
 (local ir (require :lemma-machines.ir))
 (local quint (require :verification.quint.quint))
@@ -149,7 +150,7 @@
     (os.execute (.. "rm -rf " (q work)))))
 
 (let [dirs (if (< 0 (length arg)) arg
-               (proc.lines "find verification/fixtures examples/counter examples/turn -name machine.fnl -exec dirname {} \\; | sort"))]
+               (discovery.suites))]
   (each [_ dir (ipairs dirs)]
     (let [(ok err) (pcall check-dir dir)]
       (when (not ok)

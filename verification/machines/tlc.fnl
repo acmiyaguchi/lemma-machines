@@ -4,6 +4,7 @@
 (set fennel.path (.. "./hosts/fennel/src/?.fnl;./?.fnl;./scripts/?.fnl;" fennel.path))
 (set fennel.macro-path (.. "./hosts/fennel/src/?.fnl;" fennel.macro-path))
 (local proc (require :verification.lib.proc))
+(local discovery (require :verification.machines.discovery))
 (local mutants (require :verification.lib.mutants))
 (local tla (require :verification.tla.tla))
 (local interp (require :verification.reference.interpreter))
@@ -92,6 +93,6 @@
             (when (os.getenv :SHOW_TRACE) (print trace)))))))
 
 (each [_ dir (ipairs (if (> (length arg) 0) arg
-                          (proc.lines "find verification/fixtures examples/counter examples/turn -name machine.fnl -exec dirname {} \\; | sort")))]
+                          (discovery.suites)))]
   (check dir)
   (each [_ row (ipairs (mutants.rows dir))] (check dir row)))

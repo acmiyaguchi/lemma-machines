@@ -7,7 +7,7 @@
 (local wire (require :lemma-machines.wire))
 
 (fn load-case [name ?mutant]
-  (let [dir (.. "spec/machines/" name)
+  (let [dir (if (= name :tutorial) "examples/counter" (= name :turn) "examples/turn" (.. "verification/fixtures/" name))
         filename (.. dir "/machine.fnl")
         read (if ?mutant
                  (let [row (runner.mutant-row (.. dir "/mutants.tsv") ?mutant)]

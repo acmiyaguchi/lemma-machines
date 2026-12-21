@@ -21,7 +21,7 @@
     (checker.elaborate-form form)))
 
 (fn model [name]
-  (let [dir (.. "spec/machines/" name)
+  (let [dir (.. "verification/fixtures/" name)
         m (elaborate (.. dir :/machine.fnl))]
     (values (quint.model m (fennel.dofile (.. dir :/domain.fnl))) m)))
 

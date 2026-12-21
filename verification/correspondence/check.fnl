@@ -62,5 +62,5 @@
 (print m.name "native relation" (runner.view result))
 
 (local context {: m : d : roots : rows : result : work : write : run})
-((. (require :verification.lib.quint-relation) :check) context bounds)
-((. (require :verification.lib.tlc-relation) :check) context model cfg)
+((. (require :verification.correspondence.quint-relation) :check) context bounds)
+((. (require :verification.correspondence.tlc-relation) :check) context model cfg)

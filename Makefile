@@ -1,3 +1,7 @@
+# Legacy machine selectors remain accepted for all root commands.
+resolve-machine = $(if $(filter spec/machines/tutorial,$(1)),examples/counter,$(if $(filter spec/machines/turn,$(1)),examples/turn,$(patsubst spec/machines/%,verification/fixtures/%,$(1))))
+resolve-machines = $(foreach machine,$(1),$(call resolve-machine,$(machine)))
+
 TESTS ?= hosts/fennel/tests verification examples/counter examples/turn examples/chord
 
 # Source installation layout: the macro module and its compile-time
@@ -22,21 +26,21 @@ check-machine-fixtures:
 	fennel verification/machines/fixtures.fnl
 
 models:
-	fennel verification/machines/check.fnl $(MACHINES)
+	fennel verification/machines/check.fnl $(call resolve-machines,$(MACHINES))
 
 check-machines: check models
 	$(MAKE) check-package-models
 
 demo:
-	fennel scripts/demo.fnl
+	fennel examples/counter/demo.fnl
 
 check-package:
 	sh hosts/fennel/package/consumer-test.sh
-	sh hosts/fennel/package/verifier-test.sh --offline
+	sh verification/package/verifier-test.sh --offline
 
 .PHONY: check-package-models install-verifier uninstall-verifier
 check-package-models:
-	sh hosts/fennel/package/verifier-test.sh --models
+	sh verification/package/verifier-test.sh --models
 
 install:
 	mkdir -p "$(LM_DIR)"
@@ -55,7 +59,7 @@ install-verifier:
 	  mkdir -p "$(VERIFY_ROOT)/$$(dirname "$$f")"; \
 	  cp "$$f" "$(VERIFY_ROOT)/$$f"; done
 	mkdir -p "$(DESTDIR)$(PREFIX)/bin"
-	install -m 755 hosts/fennel/package/lemma-verify "$(DESTDIR)$(PREFIX)/bin/lemma-verify"
+	install -m 755 verification/package/lemma-verify "$(DESTDIR)$(PREFIX)/bin/lemma-verify"
 
 uninstall-verifier:
 	rm -f "$(DESTDIR)$(PREFIX)/bin/lemma-verify"
@@ -66,13 +70,13 @@ uninstall-verifier:
 .PHONY: explore tlc counts
 MACHINE ?= examples/counter
 explore:
-	fennel verification/machines/explore.fnl $(MACHINE) $(MUTANT)
+	fennel verification/machines/explore.fnl $(call resolve-machine,$(MACHINE)) $(MUTANT)
 
 tlc:
-	fennel verification/machines/tlc.fnl $(MACHINES)
+	fennel verification/machines/tlc.fnl $(call resolve-machines,$(MACHINES))
 
 counts:
-	fennel verification/machines/counts.fnl $(MACHINES)
+	fennel verification/machines/counts.fnl $(call resolve-machines,$(MACHINES))
 
 .PHONY: examples examples-tlc chord-alloy
 examples:
@@ -110,7 +114,7 @@ typescript-consumer:
 .PHONY: correspondence
 correspondence:
 	set -e; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
-	  fennel verification/machines/correspondence.fnl "$$work"
+	  fennel verification/correspondence/check.fnl "$$work"
 
 .PHONY: proofs
 proofs:

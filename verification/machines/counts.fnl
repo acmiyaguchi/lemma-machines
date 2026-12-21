@@ -3,6 +3,7 @@
 (local fennel (require :fennel))
 (set fennel.path (.. "./hosts/fennel/src/?.fnl;./?.fnl;./scripts/?.fnl;" fennel.path))
 (local proc (require :verification.lib.proc))
+(local discovery (require :verification.machines.discovery))
 (local quint (require :verification.quint.quint))
 (local domain (require :verification.domains.domain))
 (local interp (require :verification.reference.interpreter))
@@ -22,7 +23,7 @@
                             " and expand(layer" bounds.steps ") == layer" bounds.steps "\n}"))
     (table.concat lines "\n")))
 
-(each [_ dir (ipairs (if (> (length arg) 0) arg [:examples/counter :examples/turn]))]
+(each [_ dir (ipairs (if (> (length arg) 0) arg (discovery.suites)))]
   (let [path (.. dir "/machine.fnl")
         m (assert (interp.parse (proc.read path) path))
         bounds (fennel.dofile (.. dir "/domain.fnl"))

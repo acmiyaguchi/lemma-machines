@@ -7,7 +7,7 @@
 (local domain (require :verification.domains.domain))
 
 (fn validate [name]
-  (let [dir (.. "spec/machines/" name "/")
+  (let [dir (.. (if (= name :tutorial) "examples/counter" (= name :turn) "examples/turn" (.. "verification/fixtures/" name)) "/")
         filename (.. dir "machine.fnl")
         text (runner.read-file filename)
         m (assert (interp.parse text filename))
