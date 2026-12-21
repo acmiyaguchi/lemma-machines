@@ -2,6 +2,7 @@
 
 Lemma Machines is an experimental library for writing executable policies as sequential state machines and checking their behavior from the same declarations.
 Write a machine in [Fennel](hosts/fennel/README.md), [Hy](hosts/python/README.md) or [TypeScript](hosts/typescript/README.md).
+The Hy and TypeScript hosts are experimental and lack the newest forms, and the [changelog](CHANGELOG.md) says what stays compatible.
 Run the resulting policy in Lua, Python or JavaScript without a solver.
 
 A policy can pass every state invariant and still make the wrong decision.
@@ -131,6 +132,7 @@ The default Lua step skips that check and trusts its caller.
 The [language reference](docs/machine-language.md#unsupported) and [TypeScript capture rules](hosts/typescript/README.md#what-is-captured) describe the supported syntax.
 
 Model proofs cover the chosen domains and assumptions.
+The [batch example](examples/batch/README.md) shows when a machine can replace a handwritten Quint or TLA+ model and when it cannot.
 The [Fennel verification grammar](docs/verification-grammar.md) supports finite temporal checks under explicit scheduling and fairness assumptions.
 Transition properties cover accepted steps, so a separate contract is needed to require acceptance.
 Nested temporal formulas can require exponentially many states.
