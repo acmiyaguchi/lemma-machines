@@ -39,18 +39,16 @@
       ]
     },
     "models": {
-      "exclude": ["examples/chord/machine.fnl"],
-      "patterns": [
-        "verification/fixtures/*/machine.fnl",
-        "examples/*/machine.fnl"
-      ],
       "files": [
-        "examples/counter/machine.fnl",
-        "examples/turn/machine.fnl",
-        "verification/fixtures/nullary-init/machine.fnl",
-        "verification/fixtures/nullary-single/machine.fnl",
-        "verification/fixtures/shape-control/machine.fnl",
-        "verification/fixtures/single-field/machine.fnl"
+        "examples/counter",
+        "examples/turn",
+        "verification/fixtures/nullary-init",
+        "verification/fixtures/nullary-single",
+        "verification/fixtures/shape-control",
+        "verification/fixtures/single-field"
+      ],
+      "dynamic": [
+        "examples/chord"
       ]
     },
     "examples": {

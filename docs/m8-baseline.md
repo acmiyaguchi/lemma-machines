@@ -63,9 +63,12 @@ Preserve the root targets and module imports throughout; retain the documented e
 
 ## Run and compare
 
-Run `nix develop -c python3 scripts/m8/baseline.py` for the solver-free default suite, and `python3 scripts/m8/baseline.py --self-test` to prove that an absent suite and an unexpectedly passing negative control fail the inventory check.
+Run `nix develop -c python3 scripts/m8/baseline.py` for the solver-free default suite, and `nix develop -c python3 scripts/m8/baseline.py --self-test` to prove that an absent suite and an unexpectedly passing negative control fail the inventory check.
 The checker compares exact discovered file identities and required result markers, and fails on additions as well as removals so a reviewed inventory update is required.
-`--log PATH` can inspect a saved successful `make check` log, but the caller must separately verify its exit status.
+`nix develop -c python3 scripts/m8/baseline.py --log PATH` can inspect a saved successful `make check` log, but the caller must separately verify its exit status.
+Combine `--self-test --log PATH` to exercise the negative controls against an existing successful log without rerunning the suite.
+The model inventory queries the same discovery function as the model drivers; generated families are explicitly listed in [examples/model-families.fnl](../examples/model-families.fnl) and compared separately.
+A missing or malformed direct machine remains a model failure rather than becoming a generated family.
 The baseline requires 75 Busted tests, 103 fixture cases per backend, six model suite identities and five example identities, as well as the corrupted expectations, steering mutant and differential emitter controls.
 It asserts the 92 N=8 boards, Klotski's 116 moves and corrected Chord counts of 2,577 (`r=2`) and 17,851 (`r=3`).
 The six model identities are discovered here, but simulation and proofs are not run by the offline checker.
