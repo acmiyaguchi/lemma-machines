@@ -30,6 +30,19 @@
           {: op :at where :args (fcollect [i 2 (length x)] (formula m (. x i) where))})
         {:op :atom :at where :expr (checker.predicate m x where)})))
 
+(fn property [m id x where]
+  (let [op (and (f.list? x) (head x where))]
+    (case op
+      :on (do
+            (arity x 3)
+            (let [[_ tag condition conclusion] x]
+              {:name id : tag :at (at x)
+               :condition (checker.transition-predicate m tag condition (at x) false)
+               :conclusion (checker.transition-predicate m tag conclusion (at x) true)}))
+      :terminal (do (arity x 1)
+                    {:name id :terminal (checker.predicate m (. x 2) (at x))})
+      _ {:name id :body (formula m x where)})))
+
 (fn compatible [t v]
   (case t.kind
     :int (= :integer (math.type v))
@@ -147,7 +160,7 @@
                 :defproperty
                 (do (arity form 2)
                     (check where (not (. properties id)) (.. "duplicate property " id))
-                    (tset properties id {:name id :body (formula m (. form 3) where)}))
+                    (tset properties id (property m id (. form 3) where)))
                 _ (error (.. where ": unknown declaration " op) 0))))))
     (check filename (> (length jobs) 0) "missing verify")
     jobs))

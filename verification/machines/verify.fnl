@@ -21,9 +21,11 @@
     (when (> (length r.missing) 0)
       (print (.. "  no admissible run from roots " (table.concat r.missing ", "))))
     (each [_ location (ipairs r.vacuous)]
-      (print (.. "  unreachable leads-to trigger at " location)))
+      (print (.. "  unreachable trigger at " location)))
     (when hit
       (let [events (. (wire.read :trace hit.trace) :events)]
+        (when hit.violation
+          (print (.. "  first violation at step " hit.violation)))
         (print (.. "  suffix starts after " (- hit.start 1) " steps, "
                    (if hit.terminal "terminal stutter" "loop") " after " (- hit.boundary 1) " steps"))
         (print (.. "  " (table.concat (fcollect [i 2 (length events)] (. events i :input)) " ")))

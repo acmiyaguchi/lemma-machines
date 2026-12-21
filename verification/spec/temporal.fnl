@@ -115,22 +115,49 @@
           (table.insert queue e.from))))
     routes))
 
-(fn replay [g nodes routes id]
+;; Choose the first bad arrival by suffix depth. Restrict the search to
+;; product vertices with an admissible continuation, even under assumptions.
+(fn first-bad [g nodes routes copies]
+  (let [queue [] seen {}]
+    (fn enqueue [i prev choice]
+      (when (and (. routes i) (not (. seen i)))
+        (tset seen i true)
+        (table.insert queue {:id i : prev : choice})))
+    (each [_ v (ipairs g.roots)]
+      (each [_ i (ipairs (. copies v))]
+        (when (. nodes i :accept) (enqueue i nil nil))))
+    (var bad nil)
+    (each [_ item (ipairs queue) &until bad]
+      (let [node (. nodes item.id)]
+        (if (= :bad (. g.nodes node.v :observation)) (set bad item)
+            (each [_ e (ipairs node.edges)] (enqueue e.to item e.choice)))))
+    (assert bad "missing bad arrival")
+    (let [target bad.id steps []]
+      (while bad.prev
+        (table.insert steps 1 bad.choice)
+        (set bad bad.prev))
+      (values bad.id steps target))))
+
+(fn replay [g nodes routes id ?steps ?target]
   (let [path []]
     (var prefix (. g.nodes (. nodes id :v) :path))
     (while prefix
       (table.insert path 1 {:state prefix.state :choice prefix.choice})
       (set prefix prefix.prev))
     (local start (length path))
-    (var cursor id)
+    (var cursor (or ?target id))
     (var vertex (. nodes id :v))
     ;; Follow actual scheduled edges. Keep their snapshots as independent
     ;; expectations for replay and check that the scheduler cursor closes.
+    (var violation (when (= :bad (. g.nodes vertex :observation)) (- start 1)))
     (fn advance [choice]
       (let [to (accumulate [dest nil _ e (ipairs (. g.nodes vertex :edges)) &until dest]
                   (when (= choice e.choice) e.to))]
         (set vertex (assert to "witness uses a disabled input"))
+        (when (and (not violation) (= :bad (. g.nodes vertex :observation)))
+          (set violation (length path)))
         (table.insert path {: choice :state (. g.nodes vertex :path :state)})))
+    (each [_ choice (ipairs (or ?steps []))] (advance choice))
     (while (. routes cursor :to)
       (let [route (. routes cursor)]
         (when (> route.choice 0) (advance route.choice))
@@ -142,7 +169,7 @@
       (when (not terminal)
         (each [_ choice (ipairs loop)] (advance choice)))
       (assert (= vertex (. nodes cursor :v)) "witness loop did not close")
-      {: start : boundary : terminal : path
+      {: start : boundary : terminal : path : violation
        :trace (explorer.replay g.src g.m g.env.domain path)})))
 
 ;; Existential search. A property fails exactly when its negation has a run
@@ -162,7 +189,10 @@
         (let [id (accumulate [hit nil _ i (ipairs (. copies root)) &until hit]
                     (when (and (. nodes i :accept) (. routes i)) i))]
           (if id (set first (or first id)) (table.insert missing root))))
-      (values (if (and first ?counterexample) (replay g nodes routes first) first)
+      (values (if (and first ?counterexample g.safety)
+                  (replay g nodes routes (first-bad g nodes routes copies))
+                  (and first ?counterexample) (replay g nodes routes first)
+                  first)
               missing))))
 
 (fn M.infeasible [g]
@@ -177,6 +207,9 @@
         (table.insert vacuous x.at))
       (each [_ child (ipairs (or x.args []))] (visit child)))
     (visit property.body)
+    (when (and property.coverage (not hit)
+               (not (find-run g {:op :eventually :args [property.coverage]})))
+      (table.insert vacuous property.at))
     {:name property.name : hit : vacuous}))
 
 M

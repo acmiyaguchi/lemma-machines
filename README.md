@@ -80,6 +80,7 @@ The TypeScript shell adds Node and the TypeScript compiler.
 | Do the Hy counter models and pinned Queens comparison pass? | `nix develop -c make portable-models` |
 | Do the TypeScript checks, isolated consumer and model comparisons pass? | `nix develop .#typescript -c make typescript` |
 | Do the [counter properties](examples/counter/verify.fnl) hold natively and agree with TLC? | `nix develop -c make verify-tlc` |
+| Do accepted turn replies satisfy the steering rule and stop only in allowed phases? | `nix develop -c make verify-tlc MACHINE=examples/turn` |
 | Does Chord eventually stay ideal under each scheduler? | `nix develop -c make chord-progress` |
 | Do the separate Lean theorems check? | `nix develop -c make proofs` |
 
@@ -129,6 +130,7 @@ The [language reference](docs/machine-language.md#unsupported) and [TypeScript c
 
 Model proofs cover the chosen domains and assumptions.
 The [Fennel verification grammar](docs/verification-grammar.md) supports finite temporal checks under explicit scheduling and fairness assumptions.
+Transition properties cover accepted steps, so a separate contract is needed to require acceptance.
 Nested temporal formulas can require exponentially many states.
 Compiler correctness, host effects and general liveness remain open.
 The [Lean proofs](docs/preservation.md#mechanized-proofs) cover a small stack compiler and handwritten counter definitions.

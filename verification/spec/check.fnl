@@ -3,6 +3,7 @@
 (local parse (require :verification.spec.parse))
 (local interp (require :verification.reference.interpreter))
 (local graph (require :verification.spec.graph))
+(local safety (require :verification.spec.safety))
 (local temporal (require :verification.spec.temporal))
 (local M {})
 
@@ -16,15 +17,16 @@
     (each [_ job (ipairs jobs)]
       (let [g (graph.build src m job.env)
             missing (temporal.infeasible g)]
-        (each [_ property (ipairs job.properties)]
-          (let [result (temporal.check g property)]
+        (each [_ declaration (ipairs job.properties)]
+          (let [(view property) (safety.lower g declaration)
+                result (temporal.check view property)]
             (set result.environment job.env.name)
             (set result.missing missing)
             (set result.roots (length g.roots))
             (set result.states (length g.nodes))
             (when ?tlc
               (local tla (require :verification.tla.progress))
-              (set result.tlc (tla.run (tla.model g nil property)))
+              (set result.tlc (tla.run (tla.model view nil property)))
               (assert (= (not result.hit) result.tlc)
                       (.. job.env.name "/" property.name ": native and TLC disagree")))
             (table.insert results result)))))

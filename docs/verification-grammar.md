@@ -110,7 +110,9 @@ clause       = "(" "parameters" bounds ")"
 bounds       = "{" (keyword extent)* "}" ;
 extent       = "(" "range" integer integer ")" | "[" literal+ "]" ;
 
-property     = "(" "defproperty" name formula ")" ;
+property     = "(" "defproperty" name obligation ")" ;
+obligation   = formula | "(" "on" tag condition conclusion ")"
+             | "(" "terminal" predicate ")" ;
 formula      = predicate
              | "(" "always" formula ")"
              | "(" "eventually" formula ")"
@@ -167,6 +169,41 @@ Report empty initial sets and starts with no admissible execution separately fro
 Flag unreachable leads-to triggers as vacuous.
 Reject unsupported backend features explicitly.
 
+## Transition and terminal checks
+
+The [turn companion](../examples/turn/verify.fnl) checks a decision independently of its implementation guard.
+Run `nix develop -c make verify-tlc MACHINE=examples/turn` to check it and the terminal rule from six initial states.
+
+```fennel
+(defproperty steering
+  (on :reply
+      (and input.steered? (not= input.stop :error)
+           (or (not input.calls?) (= input.stop :aborted)))
+      (and (= action :reply-poll) (= post.refusals 0)
+           (= post.remaining (- pre.remaining 1)))))
+
+(defproperty allowed-end
+  (terminal (or (= state.phase :done) (= state.phase :failed))))
+```
+
+An `on` condition is a boolean machine expression over `pre` and that tag's `input` fields.
+The conclusion may also read `post` fields and the selected `action` name as a string.
+The verifier checks every accepted matching transition on admissible runs.
+It reports missing coverage when no such transition satisfies the condition.
+A disabled call contributes no edge, so use the separate [steering contract](steering-contract.md) to require acceptance itself.
+An initializer rejected by a requirement contributes no root.
+The differential checker compares rejection behavior and caller-owned arguments before dropping rejected choices.
+
+The `terminal` predicate must hold wherever no input is enabled after domain and scheduler restrictions.
+Use `(terminal false)` to require deadlock freedom.
+A self-loop counts as an enabled step.
+A run without terminal states satisfies this safety requirement.
+
+The [observer](../verification/spec/safety.fnl) splits arrivals by verdict so two actions reaching the same snapshot remain distinguishable.
+A breadth-first search finds the earliest violating step from the checked suffix roots with a feasible continuation.
+The reported step number includes any preceding churn.
+These two forms are standalone obligations.
+
 ## Formula semantics
 
 Evaluate a formula at position zero of each selected execution.
@@ -213,4 +250,4 @@ It leaves compiler correctness and executions outside the finite environment ope
 
 The [Chord progress interface](progress.md) also supports a host-language goal observer for eventual stability.
 Companion formulas can use typed machine predicates and helpers only.
-Transition predicates and refinement mappings remain outside this grammar.
+Refinement mappings remain outside this grammar.

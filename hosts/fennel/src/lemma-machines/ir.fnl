@@ -172,7 +172,10 @@
     (fn resolve [x env where]
       (let [name (tostring x)
             (root field) (string.match name "^([^.]+)%.([^.]+)$")]
-        (if (= name :nil) {:op :none :type NONE :at where} root
+        (if (= name :nil) {:op :none :type NONE :at where}
+            (and env.observation (. env.vars name))
+            {:op :var : name :type (. env.vars name) :at where}
+            root
             (case root
               :state (let [t (and env.state (. env.state field))]
                        (when (not env.state)
@@ -520,6 +523,20 @@
       (let [helpers (collect [_ h (ipairs machine.helpers)] h.name h)
             env {:vars {} : helpers :state (by-name machine.state)}]
         (expect (elab form env where) BOOL where :predicate)))
+
+    ;; Extra bindings exist only for companion transition predicates.
+    (fn api.transition-predicate [machine kind form where conclusion]
+      (let [fields (accumulate [found nil _ v (ipairs machine.inputs)]
+                     (if (= v.kind kind) v.fields found))
+            helpers (collect [_ h (ipairs machine.helpers)] h.name h)
+            vars {}]
+        (when (not fields) (fail where (.. "unknown input " (tostring kind))))
+        (each [_ f (ipairs machine.state)]
+          (tset vars (.. "pre." f.name) f.type)
+          (when conclusion (tset vars (.. "post." f.name) f.type)))
+        (when conclusion (set vars.action STR))
+        (expect (elab form {: vars : helpers : kind :input (by-name fields)
+                            :observation true} where) BOOL where :predicate)))
 
     (fn api.elaborate-form [form]
       "Elaborate a whole (defmachine name ...) form."

@@ -293,7 +293,8 @@ A Lua state that violates an invariant is not detected at run time.
 
 Write `defenvironment`, `defproperty` and `verify` in a separate [verification companion](verification-grammar.md).
 Run `nix develop -c make verify` for native checking and `nix develop -c make verify-tlc` for comparison with TLC.
-These forms use the invariant expression scope plus temporal operators.
+State properties use the invariant expression scope plus temporal operators.
+The [transition and terminal forms](verification-grammar.md#transition-and-terminal-checks) check accepted decisions and distinguish allowed termination from unexpected deadlock.
 
 A separate [Fennel table](progress.md) specifies eventual stability, excluded input tags, fairness and optional scheduling for byte-valued example machines with nullary initialization and inputs.
 The verification tools consume it alongside the machine.
