@@ -38,6 +38,22 @@
             (for [i (+ wait.hit.boundary 1) (length events)]
               (assert.are.equal :wait (. events i :input)))
             (assert.same (. events wait.hit.boundary :post) (. events (length events) :post))))))
+    (it "distinguishes a one-step success from recurrence after termination"
+      (fn []
+        (let [[once repeatedly]
+              (run (machine "(defmachine pulse
+                       (state {:phase (enum :start :pulse :end)})
+                       (input :go)
+                       (init [] {:phase :start})
+                       (action raise :go (= state.phase :start) {:phase :pulse})
+                       (action lower :go (= state.phase :pulse) {:phase :end}))")
+                   "(defenvironment finite)
+                    (defproperty seen (eventually (= state.phase :pulse)))
+                    (defproperty repeats (always (eventually (= state.phase :pulse))))
+                    (verify pulse (under finite) (check seen repeats))")]
+          (assert.is_nil once.hit)
+          (assert.is_true repeatedly.hit.terminal)
+          (assert.are.equal 3 (length repeatedly.hit.path)))))
     (it "checks the tutorial with helpers, option fields and payloads"
       (fn []
         (let [results (checker.run (read "examples/counter/machine.fnl")
