@@ -5,6 +5,7 @@ TESTS ?= tests spec/machines
 PREFIX ?= /usr/local
 LUA_VERSION ?= 5.4
 LUA_SHARE = $(DESTDIR)$(PREFIX)/share/lua/$(LUA_VERSION)
+LM_DIR = $(LUA_SHARE)/lemma-machines
 INSTALL_FNL = macros ir fennel
 
 .PHONY: check test check-machine-fixtures check-package check-machines models demo install uninstall
@@ -28,13 +29,15 @@ check-package:
 	sh scripts/package/consumer-test.sh
 
 install:
-	mkdir -p $(LUA_SHARE)/lemma-machines
-	for f in $(INSTALL_FNL); do \
-	  cp src/lemma-machines/$$f.fnl $(LUA_SHARE)/lemma-machines/$$f.fnl; done
+	mkdir -p "$(LM_DIR)"
+	set -e; for f in $(INSTALL_FNL); do \
+	  cp src/lemma-machines/$$f.fnl "$(LM_DIR)/$$f.fnl"; done
+	sed 's/@MODULES@/$(INSTALL_FNL)/' scripts/package/build.mk.in > "$(LM_DIR)/build.mk"
 
 uninstall:
-	for f in $(INSTALL_FNL); do rm -f $(LUA_SHARE)/lemma-machines/$$f.fnl; done
-	-rmdir $(LUA_SHARE)/lemma-machines
+	for f in $(INSTALL_FNL); do rm -f "$(LM_DIR)/$$f.fnl"; done
+	rm -f "$(LM_DIR)/build.mk"
+	-rmdir "$(LM_DIR)"
 
 .PHONY: explore tlc counts
 MACHINE ?= spec/machines/tutorial

@@ -54,11 +54,17 @@ The generated determinism check flags overlapping guards.
 
 ## Use it from another project
 
-`make install PREFIX=<dir>` copies the macros and their compile-time dependencies to `<dir>/share/lua/5.4/lemma-machines/`.
-Compile a machine with `fennel --add-macro-path "<dir>/share/lua/5.4/?.fnl" --compile machine.fnl > machine.lua`; the output runs under plain Lua 5.4.
-Generated Lua does not track library changes, so make the installed sources prerequisites of each generated file.
-The [language reference](docs/machine-language.md#using-the-library-outside-this-repository) describes the layout and the rebuild rule.
-Packaging is private: there is no published rock.
+Run `make install PREFIX="$HOME/.local"` from this checkout.
+Add the installed [GNU Make rule](scripts/package/build.mk.in) to a consumer's Makefile.
+
+```make
+include $(HOME)/.local/share/lua/5.4/lemma-machines/build.mk
+$(eval $(call lemma_machine,machine.lua,machine.fnl))
+```
+
+Run `make machine.lua` in the consumer project.
+The rule tracks changes to the machine and compiler, and a failed build leaves the previous module usable under plain Lua 5.4.
+See the [language reference](docs/machine-language.md#using-the-library-outside-this-repository) for custom prefixes and rebuilds.
 
 ## Check the evidence
 

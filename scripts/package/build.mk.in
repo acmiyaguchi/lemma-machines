@@ -1,0 +1,26 @@
+# GNU make include installed beside the compiler sources. Capture the path
+# here, before the consumer includes any other file. The installer supplies
+# the list of modules so a missing dependency also fails the build.
+_lemma_rule := $(abspath $(lastword $(MAKEFILE_LIST)))
+_lemma_dir := $(dir $(_lemma_rule))
+_lemma_deps := $(_lemma_rule) $(addprefix $(_lemma_dir),$(addsuffix .fnl,@MODULES@))
+FENNEL ?= fennel
+
+# Use a sibling temporary file so the rename is atomic. Run under set -e
+# even when make would otherwise continue after a failed command.
+define _lemma_compile
+@set -eu; \
+  mkdir -p "$(@D)"; \
+  temp=$$(mktemp "$@.tmp.XXXXXX"); \
+  trap 'rm -f "$$temp"' EXIT; \
+  trap 'exit 1' HUP INT TERM; \
+  "$(FENNEL)" --add-macro-path "$(abspath $(_lemma_dir)..)/?.fnl" \
+    --compile "$(abspath $<)" > "$$temp"; \
+  mv -f "$$temp" "$@"
+endef
+
+# $(eval $(call lemma_machine,output.lua,source.fnl))
+define lemma_machine
+$(1): $(2) $(_lemma_deps)
+	$$(_lemma_compile)
+endef

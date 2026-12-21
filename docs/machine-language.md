@@ -391,12 +391,11 @@ Keep an independent expectation, such as handwritten tests of the behavior you i
 
 ## Using the library outside this repository
 
-`make install` copies the macro module and its compile-time dependencies as Fennel sources into a LuaRocks-style module tree.
-Nothing is published; the layout is for a private checkout, a vendored copy or a Nix derivation.
+`make install` copies the macro module, its compile-time dependencies and a GNU Make include into a LuaRocks-style module tree.
+The layout supports a private checkout, a vendored copy or a Nix derivation.
 
 ```sh
-make install PREFIX=$HOME/.local          # DESTDIR and LUA_VERSION (default 5.4) are honored
-make uninstall PREFIX=$HOME/.local
+make install PREFIX="$HOME/.local"
 ```
 
 | Installed file | Role |
@@ -404,33 +403,42 @@ make uninstall PREFIX=$HOME/.local
 | `$PREFIX/share/lua/5.4/lemma-machines/macros.fnl` | `defmachine` and `machine-ir` |
 | `$PREFIX/share/lua/5.4/lemma-machines/ir.fnl` | the elaborator, required by the macros at compile time |
 | `$PREFIX/share/lua/5.4/lemma-machines/fennel.fnl` | the emitter, required by the macros at compile time |
+| `$PREFIX/share/lua/5.4/lemma-machines/build.mk` | [GNU Make rule](../scripts/package/build.mk.in) with the installed compiler dependencies |
 
 `share/lua/<version>` is where LuaRocks puts Lua modules, so one search-path entry covers the library and any other installed Fennel sources.
-The Quint adapter, the reference interpreter and the scripts are development tools and are not installed.
+The base installation excludes the verification tools and the reference interpreter.
+The installer honors `DESTDIR` and `LUA_VERSION` (default `5.4`).
+Run `make uninstall` with the same settings to remove the files.
 
-Point the Fennel macro path at the tree and compile ahead of time:
+In an unrelated directory, place the [counter](../spec/machines/tutorial/machine.fnl) in `counter.fnl` and create a Makefile.
 
-```sh
-fennel --add-macro-path "$PREFIX/share/lua/5.4/?.fnl" --compile counter.fnl > counter.lua
+```make
+LM_LIB ?= /usr/local/share/lua/5.4
+include $(LM_LIB)/lemma-machines/build.mk
+$(eval $(call lemma_machine,counter.lua,counter.fnl))
 ```
 
-The macros' own `require` calls run in the compiler and resolve through the macro path, so the Fennel module path needs no entry.
+Pass the directory containing `lemma-machines/` to Make.
+
+```sh
+make LM_LIB="$HOME/.local/share/lua/5.4" counter.lua
+lua -e 'local m = require("counter"); print(m.initial(3).count)'
+```
+
+The `lemma_machine` arguments are the desired output and the trusted source, in that order.
+Use one call per output and ordinary Make paths without whitespace or Make metacharacters.
+The rule creates parent directories and resolves the macro path relative to the installed include.
+Override `FENNEL` to select a different compiler executable.
 The generated Lua contains the expanded `initial`, `enabled` and `step` functions and requires nothing, so it runs under plain Lua 5.4 without Fennel, the library or any solver.
 
 ### Invalidation
 
 Generated Lua is a snapshot of the macro expansion.
-It does not record which library version produced it, and changing `macros.fnl`, `ir.fnl` or `fennel.fnl` does not change existing output.
-Rebuilding is the consumer's responsibility: make every installed library source a prerequisite of each generated file, as in this Makefile rule.
-
-```make
-LM_LIB ?= /usr/local/share/lua/5.4
-LM_SRC := $(wildcard $(LM_LIB)/lemma-machines/*.fnl)
-
-counter.lua: counter.fnl $(LM_SRC)
-	fennel --add-macro-path '$(LM_LIB)/?.fnl' --compile counter.fnl > $@.tmp
-	mv $@.tmp $@
-```
+Run Make again after editing a machine or installing a new compiler.
+Make compares the output's modification time with the machine, the installed rule and all its macro dependencies.
+Use `make -B` for a forced rebuild when switching compiler executables or restoring files with older timestamps.
+The rule compiles to a unique temporary file beside the destination and renames it on success.
+On failure it removes that file, reports a failing status and preserves the last successful output.
 
 `defn` helpers live in the machine source, so the machine file prerequisite already covers them.
 Fennel's runtime loader (`fennel.install` with `require`) recompiles on each load and has no stale output, but then the program needs Fennel and the library at run time.
@@ -439,6 +447,7 @@ Fennel's runtime loader (`fennel.install` with `require`) recompiles on each loa
 It installs into a temporary prefix, compiles a counter from a temporary directory outside the checkout and fails if the compile succeeds without the installed macro path.
 It runs the output under `lua` with only that directory on `package.path`, checks the capped result, the unchanged initial state and the run-time errors, and checks that `fennel` and the library cannot be loaded.
 It then edits the installed emitter, shows that the existing Lua still carries the old behavior, that `make -q` reports it out of date, and that the rebuild picks up the edit.
+It also breaks and repairs the source, checks the previous output byte for byte after failure and runs the rebuilt module after uninstalling the compiler sources.
 
 ## Fixtures
 

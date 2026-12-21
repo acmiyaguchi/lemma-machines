@@ -1,5 +1,5 @@
 #!/bin/sh
-# External consumer test for the source installation layout (issue #7).
+# External consumer test for the source installation and rebuild rule (#7, #14).
 #
 # Installs the macro library with `make install` into a temporary prefix,
 # compiles a counter machine from an unrelated temporary directory, runs the
@@ -41,6 +41,7 @@ for f in macros ir fennel; do
   [ -f "$lib/lemma-machines/$f.fnl" ] || fail "missing installed $f.fnl"
 done
 [ ! -e "$lib/lemma-machines/quint.fnl" ] || fail "quint.fnl is not a compile-time dependency"
+[ -f "$lib/lemma-machines/build.mk" ] || fail "missing installed build rule"
 pass "installed to $lib"
 
 cat > "$consumer/counter.fnl" <<'EOF'
@@ -54,15 +55,12 @@ cat > "$consumer/counter.fnl" <<'EOF'
   (invariant bounded (and (>= state.n 0) (<= state.n state.limit))))
 EOF
 
-# The documented consumer rule: generated Lua depends on the machine source
-# and on every installed library source.
+# Use the public rule without listing compiler dependencies.
 cat > "$consumer/Makefile" <<'EOF'
 LM_LIB ?= /usr/local/share/lua/5.4
-LM_SRC := $(wildcard $(LM_LIB)/lemma-machines/*.fnl)
-
-counter.lua: counter.fnl $(LM_SRC)
-	fennel --add-macro-path '$(LM_LIB)/?.fnl' --compile counter.fnl > $@.tmp
-	mv $@.tmp $@
+include $(LM_LIB)/lemma-machines/build.mk
+$(eval $(call lemma_machine,counter.lua,counter.fnl))
+$(eval $(call lemma_machine,build/other.lua,counter.fnl))
 EOF
 
 cat > "$consumer/run.lua" <<'EOF'
@@ -128,3 +126,32 @@ msg=$(run_lua) || fail "rebuilt Lua failed"
 case "$msg" in *"counter: init check 1 failed"*) ;;
   *) fail "rebuild did not pick up the emitter edit: $msg";; esac
 pass "rebuild picks up the transitive emitter edit"
+
+# A failed compile must leave the previous executable intact and stale.
+cp "$consumer/counter.lua" "$work/previous.lua"
+cp "$consumer/counter.fnl" "$work/previous.fnl"
+sleep 1
+printf '%s\n' '(defmachine invalid' >> "$consumer/counter.fnl"
+if (cd "$consumer" && make -s LM_LIB="$lib") >"$work/failure.log" 2>&1; then
+  fail "broken machine compiled successfully"
+fi
+grep -F counter.fnl "$work/failure.log" >/dev/null || fail "missing source diagnostic"
+cmp "$work/previous.lua" "$consumer/counter.lua" || fail "failure clobbered previous output"
+set -- "$consumer"/counter.lua.tmp.*
+[ ! -e "$1" ] || fail "failed build left temporary output"
+run_lua >/dev/null || fail "previous output no longer works"
+pass "failed compilation preserves the previous plain Lua module"
+
+sed 's/(defmachine counter$/(defmachine revised/' "$work/previous.fnl" > "$consumer/counter.fnl"
+(cd "$consumer" && make -s LM_LIB="$lib" counter.lua build/other.lua)
+msg=$(run_lua) || fail "recompiled machine failed"
+case "$msg" in *"revised: init check 1 failed"*) ;;
+  *) fail "rebuild missed machine edit: $msg";; esac
+[ -s "$consumer/build/other.lua" ] || fail "nested output was not generated"
+(cd "$consumer" && make -s -q LM_LIB="$lib" counter.lua build/other.lua) || fail "repaired output still stale"
+pass "source edits rebuild both named outputs"
+
+make -s -C "$repo" uninstall PREFIX="$prefix"
+[ ! -e "$lib/lemma-machines/build.mk" ] || fail "uninstall left the build rule"
+run_lua >/dev/null || fail "installed sources needed at runtime"
+pass "standalone Lua still runs after uninstall"
