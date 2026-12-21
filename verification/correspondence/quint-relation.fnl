@@ -33,7 +33,7 @@
   (let [{: m : d : roots : rows : result} ctx
         lines [(assert (string.match (quint.model m bounds) "^(.*)}%s*$")) (predicate m)]
         names {}
-        separate (= m.name :capped-counter)]
+        separate ctx.expectations.separate-queries?]
     (var tests 0)
     (var queries 0)
     (fn test [name claim]

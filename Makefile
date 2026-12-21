@@ -2,8 +2,19 @@
 strip-leading-dot = $(if $(filter ./%,$(1)),$(call strip-leading-dot,$(patsubst ./%,%,$(1))),$(1))
 strip-trailing-slash = $(if $(filter %/,$(1)),$(call strip-trailing-slash,$(patsubst %/,%,$(1))),$(1))
 selector-key = $(call strip-trailing-slash,$(call strip-leading-dot,$(1)))
-legacy-path = $(if $(filter spec/machines/tutorial spec/machines/tutorial/%,$(1)),$(patsubst spec/machines/tutorial/%,examples/counter/%,$(1)/),$(if $(filter spec/machines/turn spec/machines/turn/%,$(1)),$(patsubst spec/machines/turn/%,examples/turn/%,$(1)/),$(if $(filter spec/machines/fixtures spec/machines/fixtures/%,$(1)),$(patsubst spec/machines/fixtures/%,verification/fixtures/%,$(1)/),$(if $(filter spec/machines/shape-control spec/machines/nullary-init spec/machines/single-field spec/machines/nullary-single,$(1)),$(patsubst spec/machines/%,verification/fixtures/%,$(1)),$(if $(filter tests/chord_test.fnl,$(1)),examples/chord/chord_test.fnl,)))))
-resolve-selector = $(if $(call legacy-path,$(call selector-key,$(1))),$(call strip-trailing-slash,$(call legacy-path,$(call selector-key,$(1)))),$(1))
+legacy.spec/machines/tutorial := examples/counter
+legacy.spec/machines/turn := examples/turn
+legacy.spec/machines/fixtures := verification/fixtures
+legacy.spec/machines/shape-control := verification/fixtures/shape-control
+legacy.spec/machines/nullary-init := verification/fixtures/nullary-init
+legacy.spec/machines/single-field := verification/fixtures/single-field
+legacy.spec/machines/nullary-single := verification/fixtures/nullary-single
+legacy.tests/chord_test.fnl := examples/chord/chord_test.fnl
+legacy-roots := spec/machines/tutorial spec/machines/turn spec/machines/fixtures \
+                spec/machines/shape-control spec/machines/nullary-init \
+                spec/machines/single-field spec/machines/nullary-single tests/chord_test.fnl
+legacy-path = $(foreach root,$(legacy-roots),$(if $(filter $(root) $(root)/%,$(1)),$(patsubst $(root)/%,$(legacy.$(root))/%,$(1)/)))
+resolve-selector = $(if $(strip $(call legacy-path,$(call selector-key,$(1)))),$(call strip-trailing-slash,$(strip $(call legacy-path,$(call selector-key,$(1))))),$(1))
 resolve-selectors = $(foreach selector,$(1),$(call resolve-selector,$(selector)))
 
 TESTS ?= hosts/fennel/tests verification examples
@@ -118,7 +129,7 @@ typescript-consumer:
 .PHONY: correspondence
 correspondence:
 	set -e; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
-	  fennel verification/correspondence/check.fnl "$$work"
+	  fennel verification/correspondence/check.fnl "$$work" examples/counter
 
 .PHONY: proofs
 proofs:

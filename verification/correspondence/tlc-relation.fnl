@@ -86,7 +86,6 @@
 ;; detect either change. The extra decision uses the fallback successor.
 (fn controls [ctx known expected tagged]
   (let [{: m : d : roots} ctx
-        turn (= m.name :turn-policy)
         args (. d.params 1)
         params (table.concat (icollect [i p (ipairs m.params)]
                                (.. p.name "=" (runner.view (. args i)))) ", ")
@@ -112,15 +111,8 @@
         (compare ctx known expected (edit tagged accept change) direction witness)
         (print "TLC control" direction witness "replay init #1" params
                "input" (runner.view input))))
-    (if turn
-        (do
-          (control :missing {:type :reply :stop :stop :calls? false :steered? false}
-                   :reply-poll {:phase :poll :remaining 0 :disabled? false :refusals 0})
-          (control :extra {:type :settled} :none start))
-        (do
-          (control :missing {:type :add :by 1}
-                   :add-to-limit {:count 1 :limit 1 :mode :stopped :note :limit})
-          (control :extra {:type :add :by 0} :none start)))))
+    (each [_ item (ipairs ctx.expectations.controls)]
+      (control item.direction item.input item.action (if (= item.post :start) start item.post)))))
 
 (fn M.check [ctx model cfg]
   (let [{: m : d : roots : rows : result} ctx

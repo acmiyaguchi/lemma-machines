@@ -1,5 +1,5 @@
 ;; Compare the exhaustive native relation with two temporary model exports.
-;; With no IR argument use the tutorial. Turn takes a checked TypeScript export.
+;; The example directory supplies bounds and independent correspondence controls.
 (local fennel (require :fennel))
 (set fennel.path (.. "./hosts/fennel/src/?.fnl;./?.fnl;" fennel.path))
 (set fennel.macro-path (.. "./hosts/fennel/src/?.fnl;" fennel.macro-path))
@@ -12,15 +12,16 @@
 (local tla (require :verification.tla.tla))
 (local proc (require :verification.lib.proc))
 (local work (assert (. arg 1)))
-(local export (. arg 2))
-(local dir (if export "examples/turn/" "examples/counter/"))
+(local dir (.. (assert (. arg 2) "missing example directory") "/"))
+(local export (. arg 3))
+(local expectations (fennel.dofile (.. dir "correspondence.fnl")))
 (local filename (.. dir "machine.fnl"))
 (local text (runner.read-file filename))
 (local native (assert (interp.parse text filename)))
 (local m (if export (wire.read :ir (runner.read-file export)) native))
 (when export
   (assert (= (wire.write :ir (ir.strip-locations native))
-             (wire.write :ir (ir.strip-locations m))) "turn export differs from native IR"))
+             (wire.write :ir (ir.strip-locations m))) "export differs from native IR"))
 (local bounds (fennel.dofile (.. dir "domain.fnl")))
 (local d (domain.build native bounds))
 (local (model cfg) (tla.model m bounds))
@@ -52,15 +53,13 @@
         (table.insert roots r.state))))
 
 (local result (explorer.validate {: filename : text} m d nil observe))
-(local counts (if export
-                  {:tuples 9 :initials 6 :states 53 :queries 2279 :disabled 1935 :edges 344}
-                  {:tuples 3 :initials 3 :states 21 :queries 168 :disabled 117 :edges 51}))
+(local counts expectations.counts)
 (assert result.complete? (runner.view result))
 (each [key n (pairs counts)] (assert (= n (. result key)) (runner.view result)))
 (assert (and (= result.tuples (length roots) (length d.params)) (= result.states (length rows))))
 (each [_ row (ipairs rows)] (assert (= (length d.inputs) (length row.decisions))))
 (print m.name "native relation" (runner.view result))
 
-(local context {: m : d : roots : rows : result : work : write : run})
+(local context {: m : d : roots : rows : result : work : write : run : expectations})
 ((. (require :verification.correspondence.quint-relation) :check) context bounds)
 ((. (require :verification.correspondence.tlc-relation) :check) context model cfg)
