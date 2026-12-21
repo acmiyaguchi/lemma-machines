@@ -1,12 +1,9 @@
 # TLA+ and TLC for sequential machines
 
-**Keep both verification paths.**
 TLC enumerates reachable states, checks finite induction and returns concrete counterexamples.
-Quint supplies a separate encoding and handwritten fixture checks.
-Keep Apalache on the existing Quint path for symbolic induction and bounded verification.
-The prototype uses heterogeneous option tuples and TLC configuration features.
-Using Apalache on this same TLA+ file would require checking its types and translating the configuration first.
-No such compatibility claim is made here.
+The [Quint and Apalache path](quint.md) uses a separate encoding for simulation and symbolic checks.
+The TLC encoding uses heterogeneous option tuples and TLC configuration features.
+Compatibility of this generated TLA+ file with Apalache has not been established.
 
 ## Reproduce
 

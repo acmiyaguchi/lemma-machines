@@ -356,7 +356,7 @@ These are not part of the language today:
 - run-time checks of input types, state types or invariants;
 - names that do not translate to Quint (after `-` becomes `_`, `?` becomes `_p` and `!` becomes `_x`, a name must be a letter followed by letters, digits and `_`), two names that translate to the same Quint name, and strings containing `"`, `\` or a newline in the model.
 
-The [theory note](machine-theory.md#proposed-extensions) sketches possible extensions; none of them ship.
+The [design note](extensions.md) sketches possible extensions; none of them ship.
 
 ## Authoring and verification workflow
 

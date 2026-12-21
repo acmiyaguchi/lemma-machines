@@ -85,7 +85,7 @@ VALIDATE=1 nix develop -c make explore MACHINE=examples/turn
 nix develop -c make correspondence
 nix develop -c make models
 nix develop -c make portable-models
-make proofs
+nix develop -c make proofs
 ```
 
 ### Observed Lua behavior
@@ -108,7 +108,7 @@ The validator reports the wrong field even though counting at one is legal.
 
 ### Finite model evidence
 
-By default the [correspondence driver](../verification/correspondence/check.fnl) checks the counter with limits 1 through 3, adds 0 through 4, reset and stops with absent or manual reason.
+The default `make correspondence` target runs the [correspondence driver](../verification/correspondence/check.fnl) on the counter with limits 1 through 3, adds 0 through 4, reset and stops with absent or manual reason.
 The native search must finish and reject overlaps.
 Compare all roots and all eight inputs from every reachable state, including disabled ones.
 Equality at every root and closure under the same labeled successors rule out both missing and extra reachable edges.

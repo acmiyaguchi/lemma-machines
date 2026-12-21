@@ -1,217 +1,158 @@
-# Executable machine theory
+# What a machine check establishes
 
-The [turn pilot](https://github.com/acmiyaguchi/fen/blob/f178cbff62e47bb05a7081be3b78a2abf03700eb/docs/executable-machines.md) implements a sequential language, documented in the [language reference](machine-language.md).
-The [reference interpreter](../verification/reference/interpreter.fnl) provides a second way to execute that language.
-This note separates the behavior we can check today from possible extensions.
+A sequential machine answers one question at a time.
+Given a state and an input, which action runs and what state does it produce?
+Verification asks whether a property holds across a set of such decisions.
+The bridge between the two questions is a **labeled transition** that retains the input and selected action as well as both states.
 
-## Sequential semantics today
+This note describes the shipped language.
+See the [language reference](machine-language.md) for syntax, [expression semantics](semantics.md) for typing and evaluation, and [preservation](preservation.md) for the evidence behind each comparison.
 
-Fix a valid parameter tuple and an initial state satisfying the initializer requirements.
-For state s and well-formed input i, let E(s,i) be the ordered list of actions whose input tag matches and whose guard holds.
-For an enabled action a, U(a,s,i) constructs a fresh successor.
-For each declared field, evaluate its update against the same pre-state or copy its old value when omitted.
+## From declarations to decisions
 
-| Number of matches | Generated behavior | What to check |
+The [frontends](elaboration.md) elaborate restricted source into typed records.
+An action has a name, an input tag, a guard and a set of assignments.
+The [v1 format](../ir/README.md) specifies how to exchange the records and observations.
+A host can run a machine without writing an interchange file.
+
+Let `P` be the parameter tuples, `S` the complete typed states and `I` the tagged inputs of a machine.
+Each input carries only its variant's fields.
+The following definitions assume well-typed calls and successful expression evaluation.
+
+- `init(p)` checks the requirements in order and constructs a state if all hold.
+  The first false requirement rejects initialization and supplies no root.
+- `E(s,i)` is the list, in declaration order, of actions matching the tag of `i` whose guards hold at `(s,i)`.
+- `U(a,s,i)` is a fresh state.
+  Evaluate all assignments of `a` against the same pre-state `s` and input `i`.
+  Copy every unassigned field from `s`.
+
+The executable transition relation is
+
+```text
+s -- i / a --> t    iff    E(s,i) is nonempty,
+                           a is its first action,
+                           t = U(a,s,i).
+```
+
+The [Fennel emitter](../hosts/fennel/src/lemma-machines/fennel.fnl) and [reference interpreter](../verification/reference/interpreter.fnl) implement this rule independently over the shared IR.
+The public Fennel `step` returns the successor.
+The comparison tools also observe the selected name through `step-with-action`.
+
+| Matching actions | Executable observation | Verification consequence |
 | --- | --- | --- |
-| Zero | `enabled` returns an empty list and `step` raises. | An unavailable input leaves the caller's state untouched. |
-| One | `step` returns that action's successor. | Compare the action name, successor and original arguments. |
-| More than one | `enabled` reports every match and `step` takes the first in declaration order. | Report overlap even if both successors coincide. |
+| Zero | `enabled` returns an empty list and `step` raises | The input contributes no edge |
+| One | `step` returns that action's successor | The input contributes one edge, even if the state is unchanged |
+| Several | `enabled` lists every match and `step` uses the first | The overlap violates the generated determinism predicate |
 
-The [Fennel emitter](../hosts/fennel/src/lemma-machines/fennel.fnl) fixes a dispatch order.
-The [Quint adapter](../verification/quint/quint.fnl) checks the stronger condition that at most one action is enabled per state and input in the checked domain.
-That condition permits zero matches.
-It proves neither totality nor progress.
+First-match execution therefore gives a unique decision even for overlapping guards.
+The model demands the stronger property `length(E(s,i)) ≤ 1` for each checked state and input in the declared domain.
+It permits disabled inputs.
+A refused tool request in [turn](../examples/turn/README.md) is an accepted transition into a refusal phase.
 
-For example, two guards `n >= 0` and `n <= 0` on the same input both accept zero.
-If both actions set the same field to the same value, comparing only successors misses the error.
-A useful fixture checks both names and asserts that the determinism check catches the overlap.
+### Errors and observations
 
-A refused tool request in the turn policy is a successful transition into the refusal phase.
-It differs from an unavailable input and from an internal step with no observable change.
-The host interprets the phase and owns I/O.
-The current machine returns state, while the more general relation below also permits explicit outputs.
+The two queries can fail independently.
+`enabled` evaluates all relevant guards, whereas `step` can stop at the first match before a later guard raises.
+Malformed records, a failed requirement, a disabled input and arithmetic overflow have different meanings.
+The [call boundary](semantics.md#call-boundary) gives the rules for each runtime.
+For correspondence we require intermediate arithmetic to fit the compared backends and keep evaluation failures outside the successful transition relation.
 
-## Independent evidence
+## Worked example: an exact-limit add
 
-The reference interpreter reads the checked IR without generating or compiling Fennel expressions.
-Compare initialization, enabled names, rejection and successor fields before projecting away any internal differences.
-Record the first differing pre-state and input so the failure can be replayed without the original search.
+Start the [counter](../examples/counter/machine.fnl) with limit three, add one, then add two.
+The second call tests the boundary between two actions.
 
-| Defect | Useful independent check |
+| Stage | Observation |
 | --- | --- |
-| Generated code reads a newly written field during a swap | Direct interpretation and a handwritten expected swap |
-| The elaborator drops a guard before either execution path sees it | A fixture that specifies the enabled names independently of the IR |
-| The author states the wrong steering rule in valid syntax | A separate statement of intent such as the handwritten turn policy |
-| A model truncates the input domain | Compare the enumerated inputs and excluded values before comparing results |
+| Source | `room(count, limit)` computes `limit − count`, so the remaining room is two |
+| Typed IR | The `add-below` guard uses strict less-than and `add-to-limit` uses greater-than-or-equal on the same integer operands |
+| Execution | With `count = 1` and `by = 2` only `add-to-limit` matches |
+| Update | The result has `count = 3`, `limit = 3`, `mode = stopped` and `note = "limit"` |
+| Quint | `accepts` holds, `enabledCount` is one, `actionOf` selects `add-to-limit` and `successor` gives that record |
+| TLC correspondence | The [observer](../verification/correspondence/tlc-relation.fnl) records the add edge from the counting state to the stopped state with action `add-to-limit` |
 
-For example, consider a request with tools disabled, two requests remaining and one previous refusal.
-A steered stop reply with no calls must reach the poll phase with one remaining request and zero refusals.
-The [v1 mutation](../examples/turn/mutants.tsv) leaves one refusal.
-A faithful interpreter of that mutated definition should reproduce the wrong result.
-Only the independent expectation tells us that the rule itself is wrong.
+The base [TLA+ model](tlc.md#interpretation) records the input index in `choice` and projects onto the machine state for counting.
+For correspondence, the observer removes `VIEW Projection` and adds `taken` so distinct inputs and selected actions remain visible.
 
-The [steering contract](steering-contract.md) is a second, smaller independent expectation.
-It states the steered polling reply as one pre/input/post rule and checks every transition of the bounded turn exploration on both backends.
-It rejects the v1 mutation, which every generated invariant accepts, and leaves the rest of the machine unconstrained.
-The note compares it with fen's handwritten policy and lists what stays trusted.
+Change the first comparison to less-than-or-equal, as in the [first source mutant](../examples/counter/mutants.tsv).
+Both guards now hold.
+The executable step selects `add-below` and still produces count three, but leaves the mode counting.
+Checking only the count would miss both the overlap and the wrong phase.
+The [clear case](../conformance/README.md#shared-cases) goes further by making two actions return identical states, so even a complete successor comparison misses the wrong selection.
 
-## Possible native exploration
+Run the following from the repository root.
 
-For a finite domain D, define Post(X) as the successors of states in X under all legal inputs in D.
-Begin with the declared initial states and iterate `R_next = R ∪ Post(R)` until the set stops growing.
-A breadth-first queue with one parent edge per first visit gives a shortest witness by transition count.
-For the sequential fragment, report guard overlap before first-match dispatch can hide it.
+```sh
+VALIDATE=1 nix develop -c make explore MACHINE=examples/counter
+nix develop -c make correspondence
+nix develop -c make models MACHINES=examples/counter
+```
 
-State equality must preserve future decisions.
-Two states with the same displayed phase but different remaining budgets may behave differently on the next reply.
-Keep full state until a coarser equivalence is justified.
-Record domain escapes, resource limits and incomplete searches explicitly.
-A terminal state with no enabled work differs from a blocked machine awaiting external input.
-Classifying deadlock requires a contract for the environment.
+The [domain](../examples/counter/domain.fnl) has three valid initial tuples and eight inputs per state.
+The [search](exploration.md#independent-checks) finds 21 reachable states, 51 accepted edges and 117 disabled queries.
+The [correspondence checks](preservation.md#finite-model-evidence) compare roots and decisions and deliberately remove and add an edge to test the comparison.
+The model run checks the generated invariants, 14 handwritten cases and three source mutants.
+It also negates the first fixture expectation and requires a violation to confirm that the comparison detects a disagreement.
 
-Reaching a fixed point establishes coverage only for the stated finite system.
-Compare the same initial states, input set, projection and exclusion rules before comparing counts with Quint.
-Induction instead checks initialization and preservation for every state satisfying the proposed invariant within the proof domain.
-A failed preservation check can begin in an unreachable state.
-Retain the existing proof workflow until an alternative provides comparable evidence.
+## Reachability, safety and progress
+
+Choose finite parameter values `P_D`, candidate states `S_D` and inputs `I_D`.
+Let `R₀` contain every successful initializer result for `P_D`.
+For a set of states `X`, define `Post(X)` using all accepted inputs in `I_D`.
+
+```text
+Post(X) = { t | s ∈ X and i ∈ I_D and s -- i / a --> t for some a }
+Rₙ₊₁    = Rₙ ∪ Post(Rₙ)
+```
+
+The [native explorer](../verification/exploration/explorer.fnl) checks state membership rather than silently dropping successors outside `S_D`.
+It keeps full state, since two turns in the same phase can have different remaining budgets.
+A nonempty search that drains its queue without a failure finds the reachable fixed point.
+A state cap or a property violation can stop it early.
+With unit-cost inputs, the first predecessor recorded by breadth-first search gives a shortest witness to a discovered state.
+
+A **safety** property rules out a bad state or transition.
+For a state predicate `Inv`, reachability checks `Inv(s)` at every reachable state.
+Induction checks that every root satisfies `Inv` and that each allowed step from any state satisfying the induction hypothesis preserves it.
+An induction counterexample can begin in an unreachable state.
+[Quint and Apalache](quint.md) and [TLA+ and TLC](tlc.md) encode these obligations differently.
+
+A **liveness** property asks whether something eventually happens along executions.
+A state with no enabled input in the chosen domain may be a successful terminal or may need an input the domain omits.
+Interpreting it requires an environment contract.
+For [Chord](../examples/chord/README.md#delivery-and-recovery), every reachable corrected state at two bounds has a path to an ideal ring after churn stops.
+Showing that every fair schedule converges would also require a precise scheduling and delivery assumption and a progress argument.
+
+## When a model result applies to an application
+
+Let `B(x,s)` relate a runtime state `x` to a model state `s`, for example by decoding optional fields and ignoring model bookkeeping.
+A forward simulation is sufficient for transferring an invariant from the model to accepted application steps under these conditions.
+
+1. Every allowed application initialization has a related model root.
+2. Whenever `B(x,s)` holds, each accepted application call from `x` has a matching model step from `s` with the corresponding input, selected name and related successor.
+3. The model invariant implies the desired application predicate on related states.
+
+Induction on accepted calls now gives the application predicate.
+Rejected calls also need to leave caller data unchanged, and the host must use the returned state without intervening edits.
+To claim the same availability of inputs in both systems, compare disabled decisions in both directions too.
+The [counter and turn checks](preservation.md) exercise these conditions on finite domains.
+They leave other machines, out-of-domain calls, external effects and arbitrary host code outside the argument.
+
+## What stays trusted
+
+| Evidence | What can still go wrong |
+| --- | --- |
+| Compiled execution agrees with the interpreter | Both read the same elaborated IR, so a dropped guard can affect both |
+| Independent fixtures and contracts pass | The handwritten expectations may omit a case or state the wrong policy |
+| Host exports agree after removing locations | Normalization and shared validators can hide a common error |
+| Model checks and relation comparisons pass | The domain, translations, observation code and solver must represent the intended problem faithfully |
+| Lean accepts the [two theorems](preservation.md#mechanized-proofs) | The formal definitions still need a verified connection to the production implementations |
+
+The [steering contract](steering-contract.md) illustrates why these checks complement one another.
+The interpreter faithfully reproduces a mutation that retains earlier refusals, and all generated state invariants still hold.
+An independent pre-state, input and post-state rule rejects that transition.
 
 ## Proposed extensions
 
-The remaining sections sketch future requirements.
-They are outside the sequential v2 acceptance criteria.
-
-## Future example — one question, three interpretations
-
-Suppose a worker releases a resource, acquires it again, then receives a delayed release from its first acquisition.
-Checking the worker's name would allow the stale release to free a live resource.
-A fresh acquisition token lets the machine distinguish the two requests.
-
-We want to describe this rule once in Fennel and ask three questions.
-
-| Interpretation | Question |
-| --- | --- |
-| Lua 5.4 | Given this request and token, what changes and what does the caller observe? |
-| TLA+ and TLC | Can an interleaving from an initial state let a stale release succeed? |
-| Alloy | Is there any well-formed pair of states within scope where a stale release changes ownership? |
-
-The longer-term design targets explicitly labeled state machines in both the kernel and ordinary extensions.
-PlusCal-style processes are a surface language.
-The common intermediate representation (IR) describes guarded transitions.
-It has no built-in concept of a session, provider, presenter or Lua coroutine.
-
-## The semantic contract
-
-A machine declares a state space S, an initial predicate Init and a family of actions.
-Write a step as a relation over a pre-state s, action a, input i, explicit choice c, successor t and finite ordered output sequence o.
-
-```text
-R(s, a, i, c, t, o) =
-    enabled(s, a, i, c)
-    and t = update(s, a, i, c)
-    and o = emit(s, a, i, c)
-```
-
-For the executable fragment, fixing the state, action, input and legal choices determines one result or a disabled action.
-The abstract next-state relation ranges over permitted actions, inputs and choices.
-An executable initial state likewise needs a constructive initializer or explicit witness satisfying Init.
-
-1. **Transition.** Evaluate the guard and all right-hand sides against one snapshot.
-   Commit the whole update together and preserve every unmentioned field.
-   A disabled action has no transition.
-   A refusal is an enabled transition with an observable output.
-   Define error outcomes explicitly and never publish a partially evaluated update.
-2. **Projection.** Derive views from authoritative state.
-   Record the observations that distinguish an accepted request, a refusal and a silent step.
-3. **Composition.** Combine component states with explicit channel state and any declared shared resources.
-   One global step selects an enabled action and updates only its declared footprint.
-   Specify ordering, capacity, backpressure and ownership for each channel.
-   A composition exposes the same transition interface as a primitive.
-4. **Refinement.** Give a state projection and an output mapping.
-   Each concrete step must match an allowed abstract path with the same projected observations.
-   An internal step can stutter only when it preserves the projection and emits nothing visible.
-   State progress assumptions separately so infinite internal activity cannot silently discharge a delivery obligation.
-
-### Worked action
-
-Here is a normalized action sketch for one resource.
-The state contains an optional owner and a generation that advances on each acquisition.
-The environment retains the token it received.
-
-```text
-release(worker, token)
-  guard   owner = Some(worker) and token = generation
-  update  owner := None
-  emit    Released(worker, token)
-
-rejectRelease(worker, token)
-  guard   owner != Some(worker) or token != generation
-  update  unchanged
-  emit    Refused(worker, token)
-```
-
-After two acquisitions by A with tokens 1 and 2, releasing token 1 must leave A holding token 2 and emit exactly one refusal.
-Removing the generation comparison from both guards gives a negative control.
-A state-only trace would miss a lost refusal.
-Include the initial acquisition, valid release and reacquisition in the reachable trace.
-For bounded checks, prohibit generation rollover or model it explicitly.
-A proof for a non-wrapping counter does not cover reuse of a machine integer.
-
-## Values and language boundaries
-
-Use opaque identities, booleans, explicitly bounded integers, options, records and finite collections with structural equality.
-Derive maps as functional relations and sequences as ordered, indexed values where useful.
-Specify index origins, absence, overflow and iteration order before selecting representations.
-Reject an unsupported configuration instead of silently inheriting a backend's arithmetic or table semantics.
-
-The executable fragment contains pure, terminating expressions and explicit choices.
-An update exchanging x and y reads both old values.
-If the surface language permits sequential writes, resolve them through temporaries before lowering.
-Keep source locations for diagnostics.
-Validate unexpanded machine forms against a closed set of operations.
-Reader behavior, the compiler and trusted host code remain outside that restriction.
-
-The property language can quantify over a model domain, relate two states or express temporal obligations.
-Properties carry no production cost unless explicitly compiled into monitors.
-Add a primitive only when a worked example cannot be expressed safely and clearly by lowering existing constructs.
-
-## Future process layer and cost
-
-Lower a process to its identity, a program counter and locals that survive suspension.
-A label selects an atomic action and an await expression contributes a guard.
-I/O leaves the machine as an ordered request.
-A later input reports completion, including enough identity to handle cancellation and late replies.
-Only the host interpreter performs the effect.
-
-A coroutine may drive many steps.
-Suspend only between committed actions and preserve every scheduling opportunity required by the contract.
-A dispatch loop can avoid a resume per label, but batching across a yield point can change cancellation latency or starve another worker.
-Specify what wakes a blocked worker and which continuously enabled actions the driver must eventually schedule.
-Distinguish a successful terminal state from deadlock and an unfair infinite execution.
-
-Start with direct Lua dispatch and owned mutable storage.
-Allow in-place writes only when aliases, failure paths and observers cannot distinguish them from the snapshot semantics.
-Keep the IR, solver dependencies, source maps and debug traces out of the release hot path.
-Compare equivalent handwritten Lua, generated dispatch and coroutine-driven execution on scheduling-heavy and state-heavy workloads.
-Agree on an overhead budget before measuring.
-Report time per committed step, allocations, peak memory, resume counts, blocked work and cancellation latency with tracing disabled.
-Record the Lua version, hardware, workload and variation across runs.
-
-## Verification backends and extensions
-
-The [sequential TLA+ backend](tlc.md) checks safety and determinism and replays choices through both execution paths.
-The following extensions concern the broader model with outputs and scheduling.
-
-- **TLA+.** Generate Init and a disjunction of actions with explicit frame conditions.
-  Represent output occurrences so repeated identical outputs remain distinguishable from stuttering.
-  State the finite instance, environmental choices and fairness conditions.
-  Replay a TLC counterexample using the same choices and compare every projected step.
-- **Alloy.** Start with bounded structural and single-step checks.
-  Search separately for an initial violation and for a pair satisfying I(s), R(s,a,i,c,t,o) and not I(t).
-  Include well-formedness and frame conditions, and check that the premises have witnesses.
-  A failing pair may start from an unreachable state.
-  Try to reach it from Init before classifying it as a runtime bug.
-  Record atom scopes, integer bit width and overflow handling.
-- **Independent checks.** Compare with handwritten expectations and the existing Quint contracts.
-  Two backends can agree on the same front-end error.
-  Test the frontend with deliberately wrong examples and corrupt one backend at a time to test the comparison harness.
-  Report finite exploration, model proofs and observed Lua behavior separately.
+[Outputs, explicit choices, composition and scheduling](extensions.md) are design proposals.
+The current sequential interface leaves I/O and scheduling to the host.
