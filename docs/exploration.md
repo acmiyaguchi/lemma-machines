@@ -22,6 +22,8 @@ Parameters have explicit choices.
 Integer state and input bounds are inclusive.
 Booleans and enums take every value, strings use the listed probes, and state string domains also include assigned literals.
 An option adds absence to its payload choices.
+The `size` field counts the full Cartesian product of state fields, including unreachable combinations.
+It holds a Lua integer when the product fits and exact decimal text for larger products such as [five-peer Chord](../examples/chord/README.md).
 Each input uses only its own declared fields.
 The search tries the Cartesian product of parameter choices, drops tuples rejected by initialization requirements and deduplicates equal initial states.
 It reports an incomplete result if there are no valid roots.

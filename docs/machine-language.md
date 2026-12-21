@@ -338,6 +338,7 @@ The generated model is checked over a finite domain from `domain.fnl`:
 
 `bool` and enum fields need no entry.
 The model's `INPUTS` is every combination of input field values in the domain, and `STATES` is every combination of state field values.
+The [native domain builder](exploration.md#search-contract) reports the full state count as a Lua integer when it fits and as exact decimal text otherwise.
 Simulation and the bounded check start from every initial parameter choice and apply inputs from `INPUTS`; state values may leave `STATES` there without failing.
 The inductive check also requires every successor of a state in `STATES` that satisfies the invariants to stay in `STATES`.
 So an integer field needs an invariant that bounds it, as `count-in-range` does for `count`.

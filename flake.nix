@@ -17,6 +17,10 @@
             pkgs.gnumake newer.quint (pkgs.callPackage ./nix/apalache.nix {})
           ];
         };
+        devShells.alloy = pkgs.mkShell {
+          inputsFrom = [ self.devShells.${system}.default ];
+          packages = [ pkgs.jdk21_headless pkgs.curl pkgs.jq ];
+        };
         devShells.typescript = pkgs.mkShell {
           inputsFrom = [ self.devShells.${system}.default ];
           packages = [ pkgs.nodejs pkgs.typescript ];

@@ -18,4 +18,10 @@ The [steering contract](steering-contract.md) catches a defect that passes all g
 When expanding coverage, prioritize independently stated transition properties that can distinguish such decisions.
 For any further host experiment, use the boundary probe and the shared cases before relying on aggregate state counts.
 
+## Scheduled protocols
+
+The [Chord example](../examples/chord/README.md) checks structural safety during churn and finds recovery paths from every reachable state at two bounds.
+The next question for progress is which delivery and scheduling assumptions suffice for every fair execution to converge.
+Keep that question separate from the existence of a repair path and from replay of one schedule.
+
 See the [research journal](research-journal.md) for the findings and the [issue tracker](https://github.com/acmiyaguchi/lemma-machines/issues) for actionable work.

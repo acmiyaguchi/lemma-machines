@@ -2,7 +2,7 @@
 (local fennel (require :fennel))
 (set fennel.path (.. "./src/?.fnl;./?.fnl;" fennel.path))
 (set fennel.macro-path (.. "./src/?.fnl;" fennel.macro-path))
-(each [_ name (ipairs (if (> (length arg) 0) arg [:queens :commit :klotski :paxos]))]
+(each [_ name (ipairs (if (> (length arg) 0) arg [:queens :commit :klotski :paxos :chord]))]
   (let [start (os.clock)
         example (require (.. "examples." name))]
     (example.run)

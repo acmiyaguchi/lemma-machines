@@ -45,3 +45,19 @@ Retaining the input index through TLC graph exploration exposed that missing edg
 The [typed consumer](../portable/typescript/consumer.cts) used only the application and policy files at runtime.
 The finite evidence applies under the caller assumptions in the preservation contract.
 The application still decides which inputs to send and when to perform external effects.
+
+## 2026-12-20 — When does a Chord ring split?
+
+[The published Chord failure](../examples/chord/README.md#the-split) illustrates why an observer needs the meaning of a link.
+Each old member kept a live backup, so both failures passed the local preconditions.
+Following the first live entry already revealed two rings after the second failure.
+Watching only explicit pointer updates would have placed the split two operations too late.
+
+In the [corrected search](../examples/chord/README.md#corrected-safety), every reachable state at both bounds had a route to an idle ideal ring using maintenance alone.
+This is an existence result.
+An adversarial scheduler can ignore a peer that needs repair.
+The [recorded execution](../examples/chord/README.md#delivery-and-recovery) tests delayed delivery across a failure and recovery under one particular schedule.
+
+The [Alloy comparisons](../examples/chord/README.md#alloy-comparison) also exposed a boundary of the reference.
+Its ordered-node successor is undefined at the largest identifier.
+The executable example uses circular increment for padding and checks that case separately.

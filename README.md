@@ -74,7 +74,7 @@ The [verifier](docs/machine-language.md#checking-an-external-project) reports si
 
 | Command | Scope |
 | --- | --- |
-| `nix develop -c make check` | Busted tests, handwritten expectations, compiled versus interpreted behavior, negative controls, the external consumer test and the four offline examples |
+| `nix develop -c make check` | Busted tests, handwritten expectations, compiled versus interpreted behavior, negative controls, the external consumer tests and five offline examples |
 | `nix develop -c make models` | Generate temporary Quint models, simulate, run Apalache checks, check the models against the handwritten fixtures and exercise source mutations |
 | `nix develop -c make check-machines` | Both suites and the external project's full verifier checks |
 
@@ -115,17 +115,21 @@ Contributors and coding agents should read [AGENTS.md](AGENTS.md).
 ## Examples and verification milestones
 
 [M0](https://github.com/acmiyaguchi/lemma-machines/milestone/6) brings together replay, the [portable IR and trace format](docs/portable-ir.md), native search and the two model checkers.
-The [four runnable examples](examples/README.md) check the following results.
+The [five runnable examples](examples/README.md) check the following results.
 
-| Milestone | Local result | Pinned TLC comparison |
+| Example | Local result | Pinned reference comparison |
 |---|---|---|
 | [M1 · N-Queens](examples/queens.fnl) | 92 distinct eight-queen solutions | Exact solutions at N=4 |
 | [M2 · Two-phase commit](examples/commit.fnl) | 56 states and a stalled coordinator witness | All 12 participant pairs |
 | [M3 · Klotski](examples/klotski.fnl) | Shortest path of 116 one-cell moves | Legal successor sets at four positions |
 | [M4 · Single-decree Paxos](examples/paxos.fnl) | Agreement in 3,921 states | All 169 vote and choice projections |
+| [Chord ring maintenance](examples/chord/README.md) | A split in the original protocol and one ordered ring throughout 20,428 corrected states across two bounds | Three original Alloy traces and all 27 scheduled corrected transitions |
 
-Run `nix develop -c make examples` locally or `nix develop -c make examples-tlc` to fetch and check the pinned upstream models.
-Each example also introduces one defect and replays its counterexample through the compiled machine and independent interpreter.
+Run `nix develop -c make examples` locally.
+Use `nix develop -c make examples-tlc` for the first four references and `nix develop .#alloy -c make chord-alloy` for Chord.
+Each example replays a counterexample through the compiled machine and independent interpreter.
+The Chord searches cover the stated initial topologies and bounds.
+The scheduled recovery demonstrates one execution after churn stops and leaves general liveness open.
 
 ## M5 · Cross-language machine semantics
 

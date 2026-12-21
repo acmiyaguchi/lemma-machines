@@ -74,12 +74,15 @@ tlc:
 counts:
 	fennel scripts/machines/counts.fnl $(MACHINES)
 
-.PHONY: examples examples-tlc
+.PHONY: examples examples-tlc chord-alloy
 examples:
 	fennel examples/run.fnl $(EXAMPLE)
 
 examples-tlc:
 	sh examples/reference/check.sh
+
+chord-alloy:
+	sh examples/chord/reference.sh
 
 .PHONY: portable portable-models
 portable:

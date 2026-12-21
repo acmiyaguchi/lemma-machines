@@ -43,6 +43,20 @@
     (visit 1 (if positional {:n (length fields)} {}))
     out))
 
+;; The Cartesian product can exceed a Lua integer even for a small
+;; reachable graph. Keep the exact count as decimal text once it does.
+(fn multiply-size [size width]
+  (if (and (= :number (type size)) (<= size (// math.maxinteger width)))
+      (* size width)
+      (let [digits (tostring size)
+            result []]
+        (var carry 0)
+        (for [i (length digits) 1 -1]
+          (let [p (+ carry (* width (tonumber (digits:sub i i))))]
+            (table.insert result (% p 10))
+            (set carry (// p 10))))
+        (.. (if (> carry 0) carry "") (string.reverse (table.concat result))))))
+
 (fn M.build [m d]
   (fn columns [section fields]
     (icollect [_ f (ipairs fields)] (column m d section f)))
@@ -54,7 +68,7 @@
         (set row.type variant.kind)
         (table.insert inputs row)))
     {: params : inputs : state : absent
-     :size (accumulate [n 1 _ c (ipairs state)] (* n (length c.values)))
+     :size (accumulate [n 1 _ c (ipairs state)] (multiply-size n (length c.values)))
      :contains? (fn [s]
                   (accumulate [ok true i f (ipairs m.state)]
                     (let [v (. s f.name)

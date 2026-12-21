@@ -1,17 +1,19 @@
-# Four finite machine examples
+# Five finite machine examples
 
 Run from the repository root with Nix flakes enabled.
 
 ```sh
 nix develop -c make examples
 nix develop -c make examples EXAMPLE=commit
+nix develop -c make examples EXAMPLE=chord
 SHOW_TRACE=1 nix develop -c make examples EXAMPLE=paxos
 RENDER=1 nix develop -c make examples EXAMPLE=queens
 RENDER=1 nix develop -c make examples EXAMPLE=klotski
 nix develop -c make examples-tlc
+nix develop .#alloy -c make chord-alloy
 ```
 
-The first command runs all four local searches and negative controls without a solver or network.
+The first command runs all five local examples and negative controls without a solver or network.
 `make check` includes this suite.
 `RENDER` prints the sorted queen placements or every board in the shortest Klotski path.
 `SHOW_TRACE` prints one canonical [version 1 trace](../docs/portable-ir.md) per replay.
@@ -22,6 +24,7 @@ It downloads five specifications from [tlaplus/examples at 59fd4c8](https://gith
 Set `TLA_EXAMPLES` to a directory containing the five files by basename to reuse them offline.
 Missing files are fetched into that directory.
 The [driver](reference/check.sh) fails on a bad checksum, a failed model check or unequal projections.
+The [Chord comparison](chord/README.md#alloy-comparison) uses a separate shell for Alloy and checks a different set of observations.
 
 ## What the counts mean
 
@@ -31,6 +34,7 @@ The [driver](reference/check.sh) fails on a bad checksum, a failed model check o
 | Two-phase commit | 56 | 0.091 s | 56 | 1 s |
 | Klotski | 24,074 discovered through first goal | 4.694 s | 4 sample positions | 1 s |
 | Single-decree Paxos | 3,921 | 1.315 s | 3,921 | 6 s |
+| [Chord](chord/README.md) | 2,577 and 17,851 corrected states, two partial original searches | 4.605 s | See Alloy comparison | — |
 
 One macOS run with the pinned tools and one TLC worker supplied these timings.
 Local CPU time includes compilation, search, checks, mutant search and replay.
@@ -137,3 +141,9 @@ No reachable state chooses both values.
 The mutant ignores the earlier vote reported to the higher proposer.
 A delayed first-ballot acceptance completes one majority, then the higher ballot completes an opposing majority.
 The conflicting trace takes 12 steps.
+
+### [Chord ring maintenance](chord/README.md)
+
+The [compiled peer operations](chord/protocol.fnl) reproduce a published split into two rings and explore two sizes of the corrected protocol.
+An [independent graph check](chord/topology.fnl) follows the first live successor, including stale lists after a failure.
+The [scheduler](chord/network.fnl) produces a replayable trace with a join, delayed deliveries, a failure and two maintenance rounds.
