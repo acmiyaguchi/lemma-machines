@@ -449,6 +449,56 @@ It runs the output under `lua` with only that directory on `package.path`, check
 It then edits the installed emitter, shows that the existing Lua still carries the old behavior, that `make -q` reports it out of date, and that the rebuild picks up the edit.
 It also breaks and repairs the source, checks the previous output byte for byte after failure and runs the rebuilt module after uninstalling the compiler sources.
 
+### Checking an external project
+
+Install the [verification command](../scripts/package/lemma-verify) from the repository root.
+The optional installation uses `bin/` and `libexec/lemma-machines/` under the chosen prefix.
+It leaves the Lua search path and the compilation rule unchanged.
+It requires Fennel for generation, Quint for simulation and Apalache for verification.
+You can use the pinned tools by entering `nix develop` before changing directories.
+
+```sh
+prefix=$(mktemp -d)
+app=$(mktemp -d)
+make install-verifier PREFIX="$prefix"
+cp scripts/package/counter/counter.fnl "$app/ticks.fnl"
+cp scripts/package/counter/domain.fnl "$app/bounds.fnl"
+cd "$app"
+"$prefix/bin/lemma-verify" ticks.fnl bounds.fnl
+```
+
+The two arguments are explicit paths to a trusted file with one top-level `defmachine` and a trusted Fennel domain table.
+The [generator](../scripts/machines/gen.fnl) elaborates the declaration and evaluates the domain file.
+Run the command from any directory with absolute or relative paths.
+No fixtures, naming convention or source checkout are required in the application.
+Use `make uninstall-verifier PREFIX="$prefix"` from the checkout to remove the optional tool.
+
+| Mode | Invocation after `lemma-verify` |
+| --- | --- |
+| Write the Quint module to standard output | `--generate-only ticks.fnl bounds.fnl > ticks.qnt` |
+| Save the module and both check manifests | `--generate-only --out generated ticks.fnl bounds.fnl` |
+| Sample the generated model | `--simulate-only ticks.fnl bounds.fnl` |
+| Run every check and save the inputs to the checkers | `--out generated ticks.fnl bounds.fnl` |
+
+Checks always run in a fresh temporary directory.
+`--out DIR` copies `model.qnt`, `checks.tsv` and `verify.tsv` there before checking, replacing files with those names.
+Other files in that destination have no effect on the checks.
+
+In the [example domain](../scripts/package/counter/domain.fnl), the initial limit is one or two, state counts range from zero to two and `tick` is the only input.
+The [simulation runner](../scripts/spec/check.fnl) samples 2,000 runs by default up to the declared depth.
+The [proof runner](../scripts/spec/verify.fnl) separately checks paths up to three steps from initialization and checks initialization and one-step preservation of the inductive invariant over the finite state domain.
+Set a positive `:steps` in the domain to choose the bounded depth (default 10).
+`SPEC_STEPS` overrides only simulation depth and `SPEC_PROOF_SAMPLES` sets its sample budget.
+The external command starts one Apalache server by default.
+Use `SPEC_VERIFY_PORT` to change its port or `SPEC_VERIFY_JOBS` for additional servers.
+Set `QUINT` and `APALACHE` to executable names or absolute paths to select tools.
+
+Skipped checks are explicit.
+A counterexample, missing requested tool, unsupported model, timeout or other tool error returns a failing status.
+The [external test](../scripts/package/verifier-test.sh) replaces `n ≤ limit` with `n < limit` and requires a counterexample in all three checks.
+Run `make check-package` for the solver-free consumer and `make check-package-models` for the solver exercise.
+The model results apply to the stated domain and leave compiler correctness and application behavior unverified.
+
 ## Fixtures
 
 The fixture corpus in [`spec/machines/fixtures/`](../spec/machines/fixtures/) encodes this page as handwritten cases.

@@ -116,7 +116,7 @@
                 (q (.. ob.dir :/model.qnt))))
      :done (fn [code res]
              (let [took (- (os.time) started)
-                   got (if (= code 0)
+                   got (if (and (= code 0) (string.find (.. "\n" res) "\n%[ok%]"))
                            (if (= ob.mode :inductive) :inductive
                                (.. "bounded-safe (" ob.steps " steps)"))
                            (= code 124)
@@ -129,7 +129,7 @@
                                  (string.find low :unsupported 1 true)))
                            :unsupported
                            :error)
-                   head (.. ob.dir " " main ": " ob.invs " -> " got " [" took
+                   head (.. ob.dir " " main " " ob.mode ": " ob.invs " -> " got " [" took
                             "s]")]
                (tset results i
                      (if (or (= got :inductive)

@@ -44,16 +44,19 @@
     (let [(ok m) (pcall elaborate machine-path)
           _ (when (not ok) (die (tostring m)))
           domains (fennel.dofile domain-path)
+          steps (if (= nil domains.steps) 10 domains.steps)
+          _ (when (not (and (= :integer (math.type steps)) (> steps 0)))
+              (die (.. domain-path " needs a positive integer :steps")))
           (ok model) (pcall quint.model m domains machine-path)]
       (when (not ok) (die (tostring model)))
       (os.execute (.. "mkdir -p " (proc.q out)))
       (each [name text (pairs {:model.qnt model
                                :checks.tsv (quint.checks m)
-                               :verify.tsv (quint.verify m
-                                                         (or domains.steps 10))})]
+                               :verify.tsv (quint.verify m steps)})]
         (let [f (assert (io.open (.. out "/" name) :w))]
           (f:write text)
           (f:close)))
+      (print (.. "domain " domain-path " " (fennel.view domains {:one-line? true})))
       (print (.. "machines/gen: " m.name " -> " out " (" (length m.actions)
                  " actions, " (length m.invariants) " invariants)")))))
 

@@ -7,6 +7,10 @@ LUA_VERSION ?= 5.4
 LUA_SHARE = $(DESTDIR)$(PREFIX)/share/lua/$(LUA_VERSION)
 LM_DIR = $(LUA_SHARE)/lemma-machines
 INSTALL_FNL = macros ir fennel
+VERIFY_ROOT = $(DESTDIR)$(PREFIX)/libexec/lemma-machines
+VERIFY_FILES = src/lemma-machines/ir.fnl src/lemma-machines/quint.fnl \
+               scripts/lib/proc.fnl scripts/machines/gen.fnl \
+               scripts/spec/check.fnl scripts/spec/verify.fnl
 
 .PHONY: check test check-machine-fixtures check-package check-machines models demo install uninstall
 check: test check-machine-fixtures check-package examples
@@ -21,12 +25,18 @@ models:
 	fennel scripts/machines/check.fnl $(MACHINES)
 
 check-machines: check models
+	$(MAKE) check-package-models
 
 demo:
 	fennel scripts/demo.fnl
 
 check-package:
 	sh scripts/package/consumer-test.sh
+	sh scripts/package/verifier-test.sh --offline
+
+.PHONY: check-package-models install-verifier uninstall-verifier
+check-package-models:
+	sh scripts/package/verifier-test.sh --models
 
 install:
 	mkdir -p "$(LM_DIR)"
@@ -38,6 +48,20 @@ uninstall:
 	for f in $(INSTALL_FNL); do rm -f "$(LM_DIR)/$$f.fnl"; done
 	rm -f "$(LM_DIR)/build.mk"
 	-rmdir "$(LM_DIR)"
+
+# Keep the optional development tools out of the Lua module search path.
+install-verifier:
+	set -e; for f in $(VERIFY_FILES); do \
+	  mkdir -p "$(VERIFY_ROOT)/$$(dirname "$$f")"; \
+	  cp "$$f" "$(VERIFY_ROOT)/$$f"; done
+	mkdir -p "$(DESTDIR)$(PREFIX)/bin"
+	install -m 755 scripts/package/lemma-verify "$(DESTDIR)$(PREFIX)/bin/lemma-verify"
+
+uninstall-verifier:
+	rm -f "$(DESTDIR)$(PREFIX)/bin/lemma-verify"
+	for f in $(VERIFY_FILES); do rm -f "$(VERIFY_ROOT)/$$f"; done
+	-cd "$(VERIFY_ROOT)" && rmdir src/lemma-machines src scripts/lib scripts/machines scripts/spec scripts
+	-rmdir "$(VERIFY_ROOT)"
 
 .PHONY: explore tlc counts
 MACHINE ?= spec/machines/tutorial

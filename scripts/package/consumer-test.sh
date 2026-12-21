@@ -44,16 +44,7 @@ done
 [ -f "$lib/lemma-machines/build.mk" ] || fail "missing installed build rule"
 pass "installed to $lib"
 
-cat > "$consumer/counter.fnl" <<'EOF'
-(import-macros {: defmachine} :lemma-machines.macros)
-
-(defmachine counter
-  (state {:n int :limit int})
-  (input :tick {})
-  (init [limit int] (requires (> limit 0)) {:n 0 :limit limit})
-  (action increment :tick (< state.n state.limit) {:n (+ state.n 1)})
-  (invariant bounded (and (>= state.n 0) (<= state.n state.limit))))
-EOF
+cp scripts/package/counter/counter.fnl "$consumer/"
 
 # Use the public rule without listing compiler dependencies.
 cat > "$consumer/Makefile" <<'EOF'

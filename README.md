@@ -66,13 +66,17 @@ Run `make machine.lua` in the consumer project.
 The rule tracks changes to the machine and compiler, and a failed build leaves the previous module usable under plain Lua 5.4.
 See the [language reference](docs/machine-language.md#using-the-library-outside-this-repository) for custom prefixes and rebuilds.
 
+To check models from an external project, run `make install-verifier PREFIX="$HOME/.local"` from this checkout.
+From the project, run `"$HOME/.local/bin/lemma-verify" machine.fnl domain.fnl` with Fennel, Quint and Apalache on the executable search path.
+The [verifier](docs/machine-language.md#checking-an-external-project) reports simulation, bounded safety and induction separately.
+
 ## Check the evidence
 
 | Command | Scope |
 | --- | --- |
 | `nix develop -c make check` | Busted tests, handwritten expectations, compiled versus interpreted behavior, negative controls, the external consumer test and the four offline examples |
 | `nix develop -c make models` | Generate temporary Quint models, simulate, run Apalache checks, check the models against the handwritten fixtures and exercise source mutations |
-| `nix develop -c make check-machines` | Both suites |
+| `nix develop -c make check-machines` | Both suites and the external project's full verifier checks |
 
 Use `nix develop -c make explore` for native breadth-first search and `nix develop -c make tlc` for TLC reachability, induction and mutant replay.
 Run `nix develop -c make counts` to compare the native state counts with a fixed point computed in Quint.

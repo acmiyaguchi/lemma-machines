@@ -79,6 +79,9 @@
 (fn violation? [log]
   (not= nil (string.find (.. "\n" log) "\n%[violation%]")))
 
+(fn passed? [code log]
+  (and (= code 0) (string.find (.. "\n" log) "\n%[ok%]")))
+
 (fn esc [s]
   (pick-values 1 (string.gsub s "[%^%$%(%)%%%.%[%]%*%+%-%?]" "%%%0")))
 
@@ -109,7 +112,7 @@
   {:cmd (quint-run (.. dir :/model.qnt) main (.. "--invariant=" (q inv)) ?seed
                    ?samples)
    :done (fn [code log]
-           (let [got (if (= code 0) :holds
+           (let [got (if (passed? code log) :holds
                          (violation? log) :violated
                          :error)
                  tag (if (= issues "") "" (.. " " issues))]
@@ -120,7 +123,7 @@
                  (do
                    (table.insert slot
                                  (.. "FAIL " dir " " main "." inv ": expected "
-                                     expect ", got " got
+                                     expect ", got " got (if (= got :violated) " (counterexample)" "")
                                      (if (= issues "") "" (.. " (" issues ")"))))
                    (when (= got :error)
                      (table.insert slot (proc.tail log 15 not-debug)))))
@@ -147,10 +150,15 @@
                            (table.concat (icollect [_ i (ipairs invs)] (q i))
                                          " "))
                        (tostring (+ seed0 k)) per)
-       :done (fn [code]
-               (when (not= code 0) (table.insert failed k))
+       :done (fn [code log]
+               (when (not (passed? code log))
+                 (if (violation? log)
+                     (table.insert failed k)
+                     (do
+                       (table.insert slot (.. "FAIL " dir " " main " simulation tool error (exit " code ")"))
+                       (table.insert slot (proc.tail log 15 not-debug)))))
                (set left (- left 1))
-               (when (= left 0)
+               (when (and (= left 0) (= 0 (length slot)))
                  (if (= 0 (length failed))
                      (do
                        (each [_ i (ipairs invs)]
