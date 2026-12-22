@@ -1,5 +1,5 @@
 ;; Print machines as Hy source beside the IR the Fennel elaborator gives them,
-;; for surfaces.py. Arguments: how many random machines, a seed, source files.
+;; for surfaces.py. Every second random machine has a checking block. Arguments: how many random machines, a seed, source files.
 (local f (require :fennel))
 (set f.path (.. "./hosts/fennel/src/?.fnl;./?.fnl;" f.path))
 (set f.macro-path (.. "./hosts/fennel/src/?.fnl;" f.macro-path))
@@ -24,8 +24,10 @@
   (let [(ok m) (pcall checker.elaborate-form form)]
     (print name)
     (print (pick-values 1 (string.gsub (hy form) "\n" " ")))
-    (print (if ok (wire.write :ir (ir.strip-locations m))
-               (.. "rejected " (string.gsub (tostring m) "\n" " "))))))
+    ;; The machine to ship, then the one to check.
+    (each [_ part (ipairs [#$1 ir.checked])]
+      (print (if ok (wire.write :ir (ir.strip-locations (part m)))
+                 (.. "rejected " (string.gsub (tostring m) "\n" " ")))))))
 
 (fn machines [text filename]
   (icollect [_ form (f.parser text filename)]
@@ -34,7 +36,7 @@
 (let [[count seed & files] arg]
   (math.randomseed (tonumber seed))
   (for [i 1 (tonumber count)]
-    (show (.. "random " i) (. (machines (random.source (random.generator)) "random.fnl") 1)))
+    (show (.. "random " i) (. (machines (random.source (random.generator) (when (= 0 (% i 2)) (random.generator))) "random.fnl") 1)))
   (each [_ path (ipairs files)]
     (if (path:match "invalid%.fnl$")
         (each [_ c (ipairs (. (f.dofile path) :cases))]

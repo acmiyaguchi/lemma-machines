@@ -103,7 +103,21 @@
       _ (.. "(" (if (= op :same) "=" op) " "
             (table.concat (icollect [i x (ipairs e)] (when (< 1 i) (show x))) " ") ")"))))
 
-(fn source [g]
+(fn block [g]
+  "A checking block from the parts of another machine, over the first one's fields."
+  (string.format "
+  (checking
+    (const extra 2)
+    (state {:seen int :log (array size int)}) (init (requires (< extra size)) {:seen 0 :log 0})
+    (defn more [q int] (+ (bump q) extra))
+    (assume :go %s) (assume :go (< state.seen 9))
+    (track :go {:seen (+ state.seen %s) :log %s})
+    (input :tick {:i int :b (array size int)})
+    (action tick :tick %s {:seen (more state.seen) :log (put state.log 2 %s)})
+    (invariant law (<= state.seen (total state.log state.x))))"
+    (show g.test) (show g.other) (show g.sent) (show g.send?) (show g.x)))
+
+(fn source [g ?checks]
   (let [[n when? value] g.each]
     (string.format
 "(defmachine m (const size 3)
@@ -117,8 +131,9 @@
         (action yes {:x %s :a %s :q %s}
           (when %s (emit :sent {:a %s :q state.q}))
           (for [%s 1 size] (when %s (emit :each {:k %s :v %s}))))
-      :else (action no {:x %s}))))"
+      :else (action no {:x %s})))%s)"
       (show g.on) (show g.test) (show g.x) (show g.a) (show g.q) (show g.send?) (show g.sent)
-      n (show when?) n (show value) (show g.other))))
+      n (show when?) n (show value) (show g.other)
+      (if ?checks (block ?checks) ""))))
 
 {: SIZE : generator : source}

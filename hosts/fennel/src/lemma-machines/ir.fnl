@@ -20,6 +20,11 @@
 ;; from jobs-id. Domains use it to give all elements one bound.
 (local origin (setmetatable {} {:__mode :k}))
 
+;; A machine and the one its checking block describes, each found from the
+;; other. Kept beside the IR, so no emitter, export or wire format carries it.
+(local checks (setmetatable {} {:__mode :k}))
+(local ships (setmetatable {} {:__mode :k}))
+
 ;; The widest generated lookup. Lua limits a call's registers, so a longer
 ;; array is read in blocks of this many elements.
 (local BLOCK 50)
@@ -144,6 +149,8 @@
 (fn M.new [preds]
   (let [{: sym? : list? : sequence?} preds
         api {}]
+    ;; Names of the fields that only a checking block declares.
+    (var check-only {})
     (fn record? [x]
       (and (= :table (type x)) (not (sym? x)) (not (list? x))
            (not (sequence? x))))
@@ -457,7 +464,9 @@
               (when (not env.state)
                 (fail where "state is not available here"))
               (when (not t)
-                (fail where (.. "undeclared state field " field)))
+                (fail where (if (. check-only field)
+                                (.. "state field " field " exists only while checking")
+                                (.. "undeclared state field " field))))
               (follow (field-node :state field t where) 3))
             (and dotted (= root :input))
             (let [t (and env.input (. env.input field))]
@@ -1174,7 +1183,10 @@
       (let [out []]
         (each [_ [k v] (ipairs (kv-pairs tbl))]
           (let [t (. (or ?decl env.state-decl) k)]
-            (when (not t) (fail where (.. what " sets undeclared field " k)))
+            (when (not t)
+              (fail where (if (and (not ?decl) (. check-only k))
+                              (.. what " sets " k ", which exists only while checking")
+                              (.. what " sets undeclared field " k))))
             (let [value (fit (elab v env where) t where (.. "field " k))]
               (flatten k t
                 (fn [field _ path]
@@ -1326,8 +1338,8 @@
                             #(decide-all form 3 $1 conditions where add))
                _ (fail where "on accepts only action, choose, let and for")))))
 
-    (fn api.elaborate [name stmts]
-      "Elaborate a machine named by the symbol `name` from its statement forms."
+    (fn build [name stmts ?extra]
+      "Elaborate the statements, with those of a checking block when given."
       (let [where (at name)
             m {:name (sym-name name where "machine name")
                :state nil
@@ -1341,7 +1353,12 @@
             declared-helpers {}
             names {}
             input-kinds {}
-            output-kinds {}]
+            output-kinds {}
+            ;; What a checking block adds.
+            ghost {}
+            events {}
+            assumes {}
+            tracks {}]
         (fn claim! [n w what]
           (when (. names n) (fail w (.. "duplicate name " n)))
           (tset names n what))
@@ -1350,7 +1367,7 @@
         (local rows [])
         (local records {})
         (fn scope [consts] {:vars {} : helpers : consts : records})
-        (fn unroll [s consts outer]
+        (fn unroll [s consts outer extra]
           (let [w (at s outer)]
             (when (not (and (list? s) (sym? (. s 1))))
               (fail w "expected a machine statement"))
@@ -1362,26 +1379,32 @@
                       (for [i 3 (length s)]
                         (let [head (and (list? (. s i)) (tostring (. s i 1)))]
                           (when (not (or (= head :input) (= head :action) (= head :on)
-                                         (= head :invariant) (= head :for) (= head :output)))
+                                         (= head :invariant) (= head :for) (= head :output)
+                                         (and extra (or (= head :assume) (= head :track)))))
                             (fail (at (. s i) w)
-                                  "for accepts only input, output, action, on, invariant and for"))
-                          (unroll (. s i) env.consts w))))))
-                (table.insert rows {: s :env (scope consts) : w}))))
+                                  (.. "for accepts only input, output, action, on, invariant and for"
+                                      (if extra ", and assume and track while checking" ""))))
+                          (unroll (. s i) env.consts w extra))))))
+                (table.insert rows {: s :env (scope consts) : w : extra}))))
 
         (var constants {})
-        (each [_ s (ipairs stmts)]
-          (if (and (list? s) (sym? (. s 1)) (= :const (tostring (. s 1))))
-              (let [w (at s where)
-                    cname (sym-name (. s 2) w "constant name")
-                    v (pick-values 1 (static (. s 3) (scope constants)))]
-                (when (or (not= 3 (length s)) (= v nil))
-                  (fail w "const takes a name and a constant int or bool"))
-                (when (or (= cname :nil) (string.find cname "[.&]"))
-                  (fail w (.. "const cannot bind " cname)))
-                (when (not= nil (. constants cname))
-                  (fail w (.. "duplicate constant " cname)))
-                (set constants (rebind constants cname v)))
-              (unroll s constants where)))
+        (fn collect-rows [stmts extra]
+          (each [_ s (ipairs stmts)]
+            (if (and (list? s) (sym? (. s 1)) (= :const (tostring (. s 1))))
+                (let [w (at s where)
+                      cname (sym-name (. s 2) w "constant name")
+                      v (pick-values 1 (static (. s 3) (scope constants)))]
+                  (when (or (not= 3 (length s)) (= v nil))
+                    (fail w "const takes a name and a constant int or bool"))
+                  (when (or (= cname :nil) (string.find cname "[.&]"))
+                    (fail w (.. "const cannot bind " cname)))
+                  (when (not= nil (. constants cname))
+                    (fail w (.. "duplicate constant " cname)))
+                  (set constants (rebind constants cname v)))
+                (unroll s constants where extra))))
+        (collect-rows stmts false)
+        ;; After the machine's own statements, which therefore come first below.
+        (collect-rows (or ?extra []) true)
 
         (fn without [consts params]
           "Constants visible beside params, which hide them."
@@ -1416,9 +1439,15 @@
                 (fail w (.. "duplicate type " name)))
               (tset records name {:kind :record :fields (fields-form (. s 3) w :record env)}))))
         (var declared nil)
-        (each [_ {: s : env : w} (ipairs rows)]
+        (var ghost-fields nil)
+        (each [_ {: s : env : w : extra} (ipairs rows)]
           (do
             (case (tostring (. s 1))
+              (where :state extra)
+              (do
+                (when ghost-fields (fail w "duplicate state declaration while checking"))
+                (set ghost-fields (fields-form (. s 2) w :state env))
+                (each [_ f (ipairs ghost-fields)] (tset ghost f.name f.type)))
               :state (do
                        (when m.state (fail w "duplicate state declaration"))
                        (set m.state (fields-form (. s 2) w :state env)))
@@ -1432,7 +1461,9 @@
                            (when (= f.type.kind :queue)
                              (fail w (.. "input field " f.name " is a queue; send one item at a time"))))
                          (tset input-kinds kind (by-name fields))
+                         (when extra (tset events kind true))
                          (table.insert m.inputs {: kind :fields (sorted-fields fields w "input field")})))
+              (where :output extra) (fail w "a checking block declares no outputs")
               :output (let [kind (label (. s 2) env w "output kind")]
                         (when (not= :string (type kind))
                           (fail w "output kind must be a keyword"))
@@ -1447,6 +1478,11 @@
               _ nil)))
         (when (not m.state) (fail where "missing state declaration"))
         (set declared (by-name m.state))
+        (each [_ f (ipairs (or ghost-fields []))]
+          (when (. declared f.name)
+            (fail where (.. "state field " f.name " is declared both by the machine and while checking")))
+          (tset declared f.name f.type)
+          (table.insert m.state f))
         (set m.state (sorted-fields m.state where "state field"))
         (table.sort m.inputs #(< $1.kind $2.kind))
         (when m.outputs (table.sort m.outputs #(< $1.kind $2.kind)))
@@ -1462,17 +1498,31 @@
                                 " has different types in different " what "s")))
                   _ (tset shared f.name f.type))))))
         (let [state-decl declared]
-          (fn action-env [kind who w env]
+          (fn action-env [kind who w env extra]
             (let [input (. input-kinds kind)]
               (when (not input)
                 (fail w (.. who " uses undeclared input " (tostring kind))))
-              {:vars {} : helpers : state-decl :state state-decl : input : kind
-               : lift :consts env.consts
-               :outputs (when m.outputs output-kinds)}))
+              (when (and (= extra :action) (not (. events kind)))
+                (fail w (.. who " may not handle " kind ", an input of the machine; use assume or track")))
+              (when (and (= extra :rule) (. events kind))
+                (fail w (.. who " needs an input of the machine, not " kind)))
+              {:vars {} : helpers :state-decl (if extra ghost state-decl) :state state-decl
+               : input : kind : lift :consts env.consts
+               :outputs (when (and m.outputs (not extra)) output-kinds)}))
 
           (fn add-action [a]
             (claim! a.name a.at :action)
+            (when (and m.outputs (not a.emit)) (set a.emit []))
             (table.insert m.actions a))
+
+          (fn complete [extra fields w]
+            "Check that init sets every field of its part of the machine."
+            (let [given (collect [_ f (ipairs fields)] f.field true)
+                  own (icollect [name t (pairs declared)]
+                        (when (= extra (not= nil (. ghost name))) {: name :type t}))]
+              (each [_ f (ipairs (sorted-fields own w "state field"))]
+                (when (and (not (. given f.name)) (not= f.type.kind :option))
+                  (fail w (.. "init must set field " f.name))))))
 
           (each [_ {: s : env : w} (ipairs rows)]
             (let [head (tostring (. s 1))]
@@ -1497,7 +1547,8 @@
                                        :type body.type
                                        :at w}))
                 _ nil)))
-          (each [_ {: s : env : w} (ipairs rows)]
+          (var ghost-init nil)
+          (each [_ {: s : env : w : extra} (ipairs rows)]
             (let [head (tostring (. s 1))]
               (case head
                 :state nil
@@ -1505,12 +1556,16 @@
                 :output nil
                 :record nil
                 :defn nil
-                :init (let [params (typed-params (. s 2) w)
-                            env {:vars (by-name params) : helpers : state-decl : lift
+                ;; A checking block starts its own fields from the machine's
+                ;; parameters, so its init repeats no parameter list.
+                :init (let [_ (when (if extra ghost-init m.init) (fail w "duplicate init"))
+                            _ (when (and extra (not m.init)) (fail where "missing init"))
+                            params (if extra m.params (typed-params (. s 2) w))
+                            env {:vars (by-name params) : helpers : lift
+                                 :state-decl (if extra ghost state-decl)
                                  :consts (without env.consts params)}
                             requires []]
-                        (when m.init (fail w "duplicate init"))
-                        (for [i 3 (- (length s) 1)]
+                        (for [i (if extra 2 3) (- (length s) 1)]
                           (let [r (. s i)]
                             (when (not (and (list? r) (sym? (. r 1))
                                             (= :requires (tostring (. r 1)))
@@ -1520,21 +1575,35 @@
                             (table.insert requires
                                           (expect (elab (. r 2) env w) BOOL w
                                                   :requires))))
-                        (let [fields (record-form (. s (length s)) env w :init)
-                              given (collect [_ f (ipairs fields)] f.field
-                                      true)]
-                          (each [_ f (ipairs m.state)]
-                            (when (and (not (. given f.name))
-                                       (not= f.type.kind :option))
-                              (fail w (.. "init must set field " f.name))))
-                          (set m.params params)
-                          (set m.init {: requires : fields :at w})))
+                        (let [fields (record-form (. s (length s)) env w :init)]
+                          (complete extra fields w)
+                          (if extra
+                              (do
+                                (set ghost-init true)
+                                (each [_ r (ipairs requires)] (table.insert m.init.requires r))
+                                (each [_ f (ipairs fields)] (table.insert m.init.fields f))
+                                (table.sort m.init.fields #(< $1.field $2.field)))
+                              (do
+                                (set m.params params)
+                                (set m.init {: requires : fields :at w})))))
+                (where :assume extra)
+                (let [kind (label (. s 2) env w "input kind")
+                      env (action-env kind :assume w env :rule)]
+                  (when (not= 3 (length s)) (fail w "assume takes an input kind and a condition"))
+                  (when (not (. assumes kind)) (tset assumes kind []))
+                  (table.insert (. assumes kind) (expect (elab (. s 3) env w) BOOL w :assume)))
+                (where :track extra)
+                (let [kind (label (. s 2) env w "input kind")
+                      env (action-env kind :track w env :rule)]
+                  (when (not= 3 (length s)) (fail w "track takes an input kind and a record"))
+                  (when (. tracks kind) (fail w (.. "duplicate track " kind)))
+                  (tset tracks kind (record-form (. s 3) env w :track)))
                 :action (let [aname (action-name (. s 2) env w)
                               kind (label (. s 3) env w "input kind")
                               _ (when (not= 5 (before-emits s))
                                   (fail w
                                         "action takes a name, an input kind, a guard, a record and any emits"))
-                              env (action-env kind (.. "action " aname) w env)]
+                              env (action-env kind (.. "action " aname) w env (and extra :action))]
                           (add-action {:name aname
                                        :input kind
                                        :guard (expect (elab (. s 4) env w)
@@ -1543,7 +1612,7 @@
                                                             :update)
                                        :emit (emits s env w)
                                        :at w}))
-                :on (let [env (action-env (label (. s 2) env w "input kind") :on w env)]
+                :on (let [env (action-env (label (. s 2) env w "input kind") :on w env (and extra :action))]
                       (when (< (length s) 4)
                         (fail w "on takes an input kind, a condition and actions"))
                       (decide-all s 4 env
@@ -1565,10 +1634,44 @@
                                             :at w}))
                 other (fail w (.. "unknown machine statement " other)))))
           (when (not m.init) (fail where "missing init"))
+          (when (and (next ghost) (not ghost-init)) (complete true [] where))
+          ;; A caller keeps its promises, and the record follows every accepted
+          ;; call. Neither can be seen by the machine's own expressions.
+          (let [promised (collect [kind conditions (pairs assumes)] kind (conjoin conditions where))]
+            (each [_ a (ipairs m.actions)]
+              (when (. promised a.input)
+                (set a.guard (conjoin [(. promised a.input) a.guard] a.at)))
+              (when (. tracks a.input)
+                (each [_ f (ipairs (. tracks a.input))] (table.insert a.update f))
+                (table.sort a.update #(< $1.field $2.field)))))
           (when (= 0 (length m.actions))
             (fail where "a machine needs an action"))
           (tset surface m {:state declared :inputs input-kinds :helpers declared-helpers
                            :consts constants})
+          m)))
+
+    (fn api.elaborate [name stmts]
+      "Elaborate a machine named by the symbol `name` from its statement forms.
+       A checking block is elaborated too, into a second machine that
+       M.checked returns. The first is built as if the block were absent, so
+       it cannot depend on anything the block declares."
+      (var block nil)
+      (let [own (icollect [_ s (ipairs stmts)]
+                  (if (and (list? s) (sym? (. s 1)) (= :checking (tostring (. s 1))))
+                      (let [w (at s (at name))]
+                        (when block (fail w "duplicate checking block"))
+                        (when (< (length s) 2) (fail w "checking needs a statement"))
+                        (set block (fcollect [i 2 (length s)] (. s i)))
+                        nil)
+                      s))]
+        (set check-only {})
+        (each [_ s (ipairs (or block []))]
+          (when (and (list? s) (= :state (tostring (. s 1))) (record? (. s 2)))
+            (each [k (pairs (. s 2))] (tset check-only k true))))
+        (let [m (build name own)]
+          (when block
+            (let [checked (build name own block)]
+              (M.pair m checked)))
           m)))
 
     (fn declarations [machine]
@@ -1686,6 +1789,20 @@
     (when (> (size x) 5000000)
       (error "repeated let values make this machine too large to print; move one into a defn" 0))
     x))
+
+(fn M.checked [m]
+  "The machine to check for m: m with its checking block, or m itself."
+  (or (. checks m) m))
+
+(fn M.shipped [m]
+  "The machine that ships when m came from M.checked, or nil."
+  (. ships m))
+
+(fn M.pair [shipped checked]
+  "Record that checked is shipped with a checking block, as read from two files."
+  (tset checks shipped checked)
+  (tset ships checked shipped)
+  checked)
 
 (fn M.erase-outputs [m]
   "The same machine without outputs, which leaves its transitions unchanged."

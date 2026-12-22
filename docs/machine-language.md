@@ -182,6 +182,7 @@ Statements may appear in any order, with one exception: a helper may call only h
 | `output` | `(output :kind {:field type ...})` | Optional. One per kind of [output](#outputs), with the same field rules as `input`. |
 | `invariant` | `(invariant name expr)` | Optional. A `bool` expression over `state` and helpers. |
 | `const` | `(const name value)` | Optional. An `int` or `bool` known while compiling. See [fixed ranges](#fixed-ranges). |
+| `checking` | `(checking statement ...)` | Optional, at most one. State, promises and laws that exist only while checking. See [checking blocks](#checking-blocks). |
 | `for` | `(for [i low high ...] statement ...)` | Optional. Repeats `input`, `output`, `action`, `on` and `invariant` statements. |
 
 Helper, action and invariant names share one namespace and must be unique.
@@ -534,6 +535,58 @@ Invariants are specification only.
 They are type-checked at elaboration, then emitted into the generated Quint model and never into the compiled step.
 A Lua state that violates an invariant is not detected at run time.
 
+### Checking blocks
+
+A law often needs to know more than the shipped machine stores, such as what happened to each task when the machine keeps only a count.
+A `checking` block adds that record without shipping it.
+
+```fennel
+(defmachine tickets
+  (state {:open int :cap int})
+  (input :take {:id int})
+  (input :finish {:id int})
+  (init [cap int] (requires (> cap 0)) {:open 0 : cap})
+  (action take :take (< state.open state.cap) {:open (+ state.open 1)})
+  (action finish :finish (> state.open 0) {:open (- state.open 1)})
+  (checking
+    (state {:held (array 2 bool)})
+    (init (requires (<= cap 2)) {:held false})
+    (assume :take (not (at state.held input.id true)))
+    (assume :finish (at state.held input.id false))
+    (track :take {:held (put state.held input.id true)})
+    (track :finish {:held (put state.held input.id false)})
+    (invariant counts-held (= state.open (count (for [i 1 2] (at state.held i)))))))
+```
+
+| Statement in the block | Meaning |
+| --- | --- |
+| `(state {...})` | Fields that exist only while checking, with names the machine does not use |
+| `(init (requires expr) ... {record})` | Their first values, from the machine's parameters, which are not listed again. A `requires` limits the runs checked. |
+| `(assume :kind expr)` | What the caller promises about an input. Several for one kind must all hold. |
+| `(track :kind {record})` | How those fields change when the machine accepts the input, whichever action takes it |
+| `input`, `action`, `on` | Events that are not calls to the machine. Their actions change only the block's fields. |
+| `const`, `record`, `defn`, `invariant`, `for` | As outside. An invariant may read every field. |
+
+The machine is elaborated as if the block were absent, so nothing in it can read the block or depend on it.
+The generated code and the portable IR are the same with and without the block, although an error inside it still fails the build.
+Tools that explore a machine, check its companion or generate a model use the machine with its block.
+There, an input is accepted when its assumption and the action's guard both hold, and the updates of both apply to the same earlier state.
+
+An assumption can hide a fault by leaving out the call that shows it.
+`lemma-check` reports how many starts and calls are left out.
+It fails when an input is never accepted, or when every use of an action is left out.
+`lemma-verify`, Quint and TLC do not report this, so run `lemma-check` too.
+Calls that are left out are still compared between the compiled code and the interpreter.
+A block describes one way to call the machine.
+To check several, use separate systems with [`--refines`](#checking-without-a-solver).
+
+Fennel and Hy share this form, and [TypeScript](../hosts/typescript/README.md#checking-blocks) has a typed one.
+An export leaves the block out, and `--checked` exports the machine with it, as ordinary [portable IR](../ir/README.md).
+
+The assumptions are part of the evidence, not of the program.
+Nothing tests that a real caller keeps them, so cover them with tests of that caller.
+`track` sees the state before the call and the input, but not which action took it.
+
 ### Finite progress checks
 
 [Finite refinement](preservation.md#direct-refinement-and-state-projection) compares the results of completed calls under identity or explicit state and label mappings.
@@ -573,6 +626,8 @@ Common elaboration messages, with `<...>` for the specific names:
 - `action <name> uses undeclared input <kind>`, `update sets undeclared field <f>`
 - `init must set field <f>`, `missing state declaration`, `missing init`, `a machine needs an action`
 - `duplicate name <name>`, `duplicate input <kind>`, `duplicate init`, `duplicate state declaration`
+- `state field <f> exists only while checking`, `update sets <f>, which exists only while checking`
+- `action <name> may not handle <kind>, an input of the machine; use assume or track`
 - `input field <f> has different types in different inputs`, `nested options are not supported`
 
 [`ir_test.fnl`](../hosts/fennel/tests/ir_test.fnl) covers the library's rejections.
@@ -787,8 +842,21 @@ The model results apply to the stated domain and leave compiler correctness and 
 lemma-check system.fnl domain.fnl --properties verify.fnl --refines refine.fnl
 ```
 
-It explores every state reachable within the domain.
+It explores every state reachable within the domain, including any [checking block](#checking-blocks).
 In each one it checks the invariants, that no input enables two actions, and that the compiled Lua agrees with the reference interpreter.
+The machine may also be portable IR that any host exported, here from Hy.
+
+```sh
+python -m lemma export policy.hy > policy.ir
+python -m lemma export --checked policy.hy > checked.ir
+lemma-check policy.ir domain.fnl --checked checked.ir
+```
+
+Export both files again after a change.
+The command rejects a pair whose shipped decisions differ.
+It tests Lua generated from that IR, not the Python or JavaScript a host runs.
+A companion for exported IR names array elements by their flat names, such as `held1`.
+
 `--properties` checks a [companion](verification-grammar.md), including eventual behavior.
 `--refines` checks that each step of this machine is also a step of the machine you ship.
 Its file is a trusted Fennel table.
@@ -801,7 +869,7 @@ Its file is a trusted Fennel table.
 | `:initial` | Optional function from the parameters to the policy's parameters |
 | `:outputs` | Optional function from the outputs to the policy's outputs |
 
-The [batch example](../examples/batch/README.md) uses all three checks, and the [mailbox](../examples/mailbox/README.md) checks a policy without limits.
+The [batch example](../examples/batch/README.md) uses a checking block and a companion, [`refine.fnl`](../verification/fixtures/batch-system/refine.fnl) shows a refinement, and the [mailbox](../examples/mailbox/README.md) checks a policy without limits.
 A pass covers the given domain only.
 
 ## Fixtures

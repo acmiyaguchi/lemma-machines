@@ -12,6 +12,7 @@ CASES = {
     "mailbox": "examples/mailbox/policy",
     "dispatch": "verification/fixtures/dispatch/machine",
     "queues": "verification/fixtures/queues/machine",
+    "tickets": "verification/fixtures/check-only/machine",
     "board": "examples/problems/queens",
 }
 
@@ -25,7 +26,7 @@ def source(case, extension):
 def finite_paths(machine):
     """Locate the native source and bounds for a named finite model."""
     names = {"capped-counter": "counter", "turn-policy": "turn", "turn-requests": "requests",
-             "approval": "approval", "dispatch": "dispatch", "queues": "queues"}
+             "approval": "approval", "dispatch": "dispatch", "queues": "queues", "tickets": "tickets"}
     if machine not in names:
         raise ValueError(f"no finite domain for {machine}")
     native = source(names[machine], "fnl")

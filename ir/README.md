@@ -63,6 +63,12 @@ Slots follow the corresponding declaration order. Required slots contain their s
 (local handle (interp.load (wire.read :ir encoded)))
 ```
 
+## Checking blocks
+
+A [checking block](../docs/machine-language.md#checking-blocks) adds nothing to the format.
+A host exports the machine without it, and `--checked` exports a second machine that has the block's fields, events, promises and laws merged in.
+Both are ordinary documents, and nothing in either records which it is.
+
 ## Version 2: outputs
 
 Version 2 adds one thing to version 1, an ordered list of outputs on each successful transition.
