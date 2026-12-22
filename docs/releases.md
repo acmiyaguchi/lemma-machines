@@ -9,7 +9,7 @@ They are build tools, so an application needs one while building and only someti
 | `lemma_machines-VERSION-py3-none-any.whl` | Python 3.12 or newer | The same package |
 | `lemma-machines-typescript-VERSION.tgz` | Node 22, TypeScript 5.9, Python 3.12 or newer | Node |
 
-The repository is private, so sign in with `gh` before downloading.
+Download them from the releases page or with `gh`.
 
 ```sh
 gh release download v0.1.0 --repo acmiyaguchi/lemma-machines
