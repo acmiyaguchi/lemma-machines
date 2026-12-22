@@ -35,7 +35,7 @@
   (let [checker (ir.new {:sym? fennel.sym?
                          :list? fennel.list?
                          :sequence? fennel.sequence?})]
-    (checker.elaborate-form (find-machine (read path) path))))
+    (ir.checked (checker.elaborate-form (find-machine (read path) path)))))
 
 (fn main [args]
   (let [[machine-path domain-path out] args]

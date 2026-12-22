@@ -75,9 +75,11 @@ case "$1" in
     expect "positive integer :steps"
     # The native checker needs no solver, and finds its policy beside the mapping.
     cp -r "$repo/examples/batch" batch
+    cp "$repo/verification/fixtures/batch-system/system.fnl" batch/system.fnl
+    sed 's|:policy ".*"|:policy "policy.fnl"|' "$repo/verification/fixtures/batch-system/refine.fnl" > batch/refine.fnl
     sed 's/\[1 2 3\]/[1 2]/g' "$repo/examples/batch/domain.fnl" > batch/domain.fnl
     sed 's/(parameters {:n (range 1 3) :cap (range 1 3)})/(parameters {:n (range 1 2) :cap (range 1 2)})/' \
-      "$repo/examples/batch/verify.fnl" > batch/small.fnl
+      "$repo/verification/fixtures/batch-system/verify.fnl" > batch/small.fnl
     checker="$prefix/bin/lemma-check"
     success env QUINT=missing-quint APALACHE=missing-apalache "$checker" batch/system.fnl batch/domain.fnl \
       --properties batch/small.fnl --refines batch/refine.fnl
@@ -91,6 +93,14 @@ case "$1" in
       batch/small.fnl > batch/verify.fnl
     rejected "$checker" batch/system.fnl batch/domain.fnl --properties batch/verify.fnl
     expect "FAIL children-finish/reaching-commit-finishes"
+    # A checking block is explored with its machine, and must leave some calls.
+    success "$checker" "$repo/verification/fixtures/check-only/machine.fnl" "$repo/verification/fixtures/check-only/domain.fnl"
+    expect "PASS tickets: 9 reachable states, 3 invariants"
+    expect "PASS tickets input finish: 6 calls offered, 14 excluded by assumptions"
+    sed 's/(assume :finish (at state.held input.id false))/(assume :finish false)/' \
+      "$repo/verification/fixtures/check-only/machine.fnl" > vacuous.fnl
+    rejected "$checker" vacuous.fnl "$repo/verification/fixtures/check-only/domain.fnl"
+    expect "FAIL tickets input finish: 0 calls offered"
     rejected "$checker" batch/system.fnl
     expect "usage: lemma-check"
     rejected "$checker" batch/system.fnl missing.fnl

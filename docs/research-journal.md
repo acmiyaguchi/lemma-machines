@@ -28,7 +28,7 @@ These are single runs on one machine with Lua 5.4.
 ## 2026-12-21 — Can a machine replace a Quint model?
 
 We rebuilt the parallel-run policy from [fen](https://github.com/acmiyaguchi/fen/tree/b90274de/spec/core/batch), which has a Fennel module, a Quint copy, a Quint model of the runtime and a test that ties the copies together.
-The [batch example](../examples/batch/README.md) has one policy to ship and one [closed system](../examples/batch/system.fnl) for the runtime and the laws.
+The [batch example](../examples/batch/README.md) has one policy to ship and one [closed system](../verification/fixtures/batch-system/system.fnl) for the runtime and the laws.
 Every step of that system is checked against the shipped policy.
 
 The native check covered all 5,014 reachable states for up to three tasks.
@@ -178,3 +178,17 @@ The mailbox showed a cost.
 Its portable form is 516 KB because the format is a tree and repeats each shared `let` value.
 Reading it through the Hy reader took 55 seconds, so the codec now has its own small reader, and the Python backend generates Python source.
 A step then takes about 10 µs in Python and 8 µs in JavaScript, although both still evaluate a shared value more than once.
+
+## 2026-12-21 — Can one declaration hold the policy and its history?
+
+The batch port still wrote every decision twice, because its laws need each task's outcome and the policy keeps only counters ([#68](https://github.com/acmiyaguchi/lemma-machines/issues/68)).
+A [checking block](machine-language.md#checking-blocks) now holds that record, the runtime's promises and the laws beside the policy.
+We build the shipped machine with the block removed, so no rule about what it may read has to be enforced later.
+
+The [earlier system](../verification/fixtures/batch-system/system.fnl) stays as a reference.
+Both reach the same 5,014 states by the same 7,412 steps.
+
+Removing the copy also removed a check.
+The refinement caught any decision that differed, whether or not a law mentioned it.
+Two planted faults broke no law: a finished run that yields again, and a cancelled run that never commits.
+Both are now stated in the [companion](../examples/batch/verify.fnl).

@@ -20,10 +20,15 @@
       (= true x) :True (= false x) :False
       (tostring x)))
 
+(fn shipped [form]
+  "The form without its checking block, which only Fennel reads so far."
+  (f.list (table.unpack (icollect [_ x (ipairs form)]
+                          (when (not (and (f.list? x) (= :checking (tostring (. x 1))))) x)))))
+
 (fn show [name form]
   (let [(ok m) (pcall checker.elaborate-form form)]
     (print name)
-    (print (pick-values 1 (string.gsub (hy form) "\n" " ")))
+    (print (pick-values 1 (string.gsub (hy (shipped form)) "\n" " ")))
     (print (if ok (wire.write :ir (ir.strip-locations m))
                (.. "rejected " (string.gsub (tostring m) "\n" " "))))))
 

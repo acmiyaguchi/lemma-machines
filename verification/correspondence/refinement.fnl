@@ -2,6 +2,7 @@
 ;; decisions. Projection allows hidden steps and checks visible inclusion only.
 ;; A hidden step must emit nothing the output mapping keeps.
 (local fennel (require :fennel))
+(local checked (require :verification.reference.checked))
 (local interp (require :verification.reference.interpreter))
 (local runner (require :verification.fixtures.runner))
 (local domain (require :verification.domains.domain))
@@ -11,13 +12,13 @@
 (local M {})
 
 (fn M.direct [src bounds]
-  (let [m (assert (interp.parse src.text src.filename))]
+  (let [m (assert (checked.parse src.text src.filename))]
     (explorer.validate src m (domain.build m bounds))))
 
 ;; Always use the unrestricted finite relation. An abstract environment that
 ;; filters behaviors would require a separate argument for its assumptions.
 (fn M.relation [src bounds]
-  (let [m (assert (interp.parse src.text src.filename))]
+  (let [m (assert (checked.parse src.text src.filename))]
     (graph.build src m {:name m.name :domain (domain.build m bounds) :exclude {}})))
 
 (fn key [record] (wire.write :trace record))

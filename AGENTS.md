@@ -41,7 +41,7 @@ Generated models are temporary and never checked in.
 | `verification/domains/`, `verification/quint/`, `verification/tla/` | Finite domain builder and model adapters. |
 | `verification/fixtures/` | Handwritten cases, controls and four shape regressions. |
 | `verification/machines/`, `verification/correspondence/`, `verification/package/` | Drivers, relation checks and optional verifier packaging. |
-| `examples/` | Worked problems including the counter, turn [steering contract](docs/steering-contract.md), [batch refinement](examples/batch/README.md), [mailbox queues](examples/mailbox/README.md) and Chord. |
+| `examples/` | Worked problems including the counter, turn [steering contract](docs/steering-contract.md), [batch policy](examples/batch/README.md), [mailbox queues](examples/mailbox/README.md) and Chord. |
 | `proofs/` | Separate mechanized proofs. |
 
 Follow the [contributor exercises](docs/contributing.md) to add a host, checker or example.

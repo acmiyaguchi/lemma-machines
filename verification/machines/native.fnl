@@ -5,6 +5,7 @@
 ;; Explores every reachable state of the finite domain. Each state must satisfy
 ;; the invariants, each input must enable at most one action, and the compiled
 ;; Lua must agree with the reference interpreter on every query.
+;; A machine with a checking block is explored together with that block.
 ;; --properties checks a companion (docs/verification-grammar.md).
 ;; --refines checks that every step is a step of another, shipped machine. Its
 ;; FILE is a trusted Fennel table: :policy (a path beside it), :state (state ->
@@ -18,7 +19,7 @@
 (local check (require :verification.spec.check))
 (local domain (require :verification.domains.domain))
 (local explorer (require :verification.exploration.explorer))
-(local interp (require :verification.reference.interpreter))
+(local checked (require :verification.reference.checked))
 (local refinement (require :verification.correspondence.refinement))
 (local runner (require :verification.fixtures.runner))
 
@@ -36,9 +37,10 @@
   (print (.. (if ok "PASS " "FAIL ") (string.format ...))))
 
 (fn explore [src bounds]
-  (let [m (assert (interp.parse src.text src.filename))
+  (let [m (assert (checked.parse src.text src.filename))
         d (domain.build m bounds)
-        r (explorer.validate src m d)]
+        (observe counts) (checked.coverage m d.inputs)
+        r (explorer.validate src m d nil observe)]
     (report r.complete? "%s: %d reachable states, %d invariants%s%s" m.name r.states
             (length m.invariants)
             (if r.outside (.. ", " r.outside " steps left the domain and were not followed") "")
@@ -48,6 +50,13 @@
       (each [i node (ipairs r.path)]
         (print (.. "  " (if (= i 1) "start" (fennel.view (. d.inputs node.choice) {:one-line? true}))
                    " -> " (fennel.view node.state {:one-line? true})))))
+    ;; An assumption that leaves out every call would make the laws vacuous.
+    (when (and r.complete? counts)
+      (each [_ i (ipairs m.inputs)]
+        (let [{: offered : excluded} (. counts i.kind)]
+          (when (or (= 0 offered) (< 0 excluded))
+            (report (< 0 offered) "%s input %s: %d calls offered, %d excluded by assumptions"
+                    m.name i.kind offered excluded)))))
     r.complete?))
 
 (fn properties [src file]

@@ -14,11 +14,12 @@ from lemma import codec, elaborate as language
 from lemma.frontend import parse
 
 FILES = """
-    examples/approval/policy.fnl examples/batch/policy.fnl examples/budget/policy.fnl examples/batch/system.fnl examples/chord/original.fnl
+    examples/approval/policy.fnl examples/batch/policy.fnl examples/budget/policy.fnl examples/chord/original.fnl
     examples/chord/corrected.fnl examples/counter/machine.fnl examples/job-runner/machine.fnl
     examples/mailbox/policy.fnl examples/problems/commit.fnl examples/problems/klotski.fnl
     examples/problems/paxos.fnl examples/problems/queens.fnl examples/progress/counter.fnl examples/turn/machine.fnl
     examples/turn-requests/machine.fnl ir/fixtures/clear/machine.fnl ir/fixtures/probe/machine.fnl
+    verification/fixtures/batch-system/system.fnl verification/fixtures/check-only/machine.fnl
     verification/fixtures/dispatch/machine.fnl verification/fixtures/heartbeat/machine.fnl
     verification/fixtures/queues/machine.fnl verification/fixtures/token-ring/machine.fnl
     verification/fixtures/cases/invalid.fnl""".split()

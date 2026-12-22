@@ -5,7 +5,7 @@
 (local mutants (require :verification.lib.mutants))
 (local domain (require :verification.domains.domain))
 (local runner (require :verification.fixtures.runner))
-(local interp (require :verification.reference.interpreter))
+(local checked (require :verification.reference.checked))
 (local explorer (require :verification.exploration.explorer))
 
 (let [dir (or (. arg 1) :examples/counter)
@@ -13,7 +13,7 @@
       original (runner.read-file filename)
       row (when (. arg 2) (assert (. (mutants.rows dir) (tonumber (. arg 2))) "bad mutant"))
       text (if row (mutants.replace-once original row.from row.to) original)
-      m (assert (interp.parse text filename))
+      m (assert (checked.parse text filename))
       d (domain.build m (fennel.dofile (.. dir "/domain.fnl")))
       limit (tonumber (os.getenv :MAX_STATES))
       r (if (os.getenv :VALIDATE)
