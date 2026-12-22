@@ -57,7 +57,7 @@ The two queries can fail independently.
 `enabled` evaluates all relevant guards, whereas `step` can stop at the first match before a later guard raises.
 Malformed records, a failed requirement, a disabled input and arithmetic overflow have different meanings.
 The [call boundary](semantics.md#call-boundary) gives the rules for each runtime.
-For correspondence we require intermediate arithmetic to fit the compared backends and keep evaluation failures outside the successful transition relation.
+Correspondence requires intermediate arithmetic to fit the compared backends and keeps evaluation failures outside the successful transition relation.
 
 ## Worked example: an exact-limit add
 

@@ -2,32 +2,30 @@
 
 Write a state machine once, run it as ordinary code and model check the same source.
 
-You write the machine in [Fennel](hosts/fennel/README.md), [Hy](hosts/python/README.md) or [TypeScript](hosts/typescript/README.md).
-It compiles to plain Lua, Python or JavaScript, and to models that Quint, Apalache and TLC can check.
+Machines are written in [Fennel](hosts/fennel/README.md), [Hy](hosts/python/README.md) or [TypeScript](hosts/typescript/README.md).
+They compile to plain Lua, Python or JavaScript, and to models that Quint, Apalache and TLC can check.
 The project is experimental.
 
-## Why I built this
+## Motivation
 
-I am building a larger system, and I want a core whose behavior I can understand.
-The core is a set of state machines, and I want to know that they keep their promises whatever inputs arrive.
+Many systems have a small core that everything else depends on, and that core is often a state machine.
+It should keep its promises whatever inputs arrive, and its behavior should be possible to understand on its own.
 
-There are good tools for this.
-TLA+ describes concurrent systems, Alloy describes relations and their constraints, and Quint makes models and traces pleasant to work with.
-But the model is usually one document and the program is another, and someone has to keep them saying the same thing.
-[Rattle](https://github.com/anthropics/rattle), which Anthropic released in December 2026, takes another path: a Rust-like language where programs carry proofs down to the machine code.
+Good tools exist for this.
+TLA+ describes concurrent systems, Alloy describes relations and their constraints, and Quint offers readable models with reproducible traces.
+In each case the model is usually separate from the program, and keeping the two in agreement takes continued effort.
+[Rattle](https://github.com/anthropics/rattle), released by Anthropic in December 2026, takes another approach: a Rust-like language in which programs carry proofs down to the machine code.
 
-I wondered how far a small dynamic language could go.
-Lisps such as Fennel and Hy let a library read your code as data before it runs.
-So one declaration can be the program and also the specification that a checker explores.
-There is no second description to drift away from the first.
+Lemma Machines explores a lighter option.
+Lisps such as Fennel and Hy let a library read code as data before it runs.
+A single declaration can therefore be both the program and the specification that a checker explores, with no second description to maintain.
 
-TypeScript came later, for the opposite reason.
-Its compiler can reject some mistakes before any checker runs.
-All three languages turn into the same small [intermediate representation](ir/README.md), and that is where a machine gets its meaning.
+TypeScript adds a different strength, since its compiler rejects some mistakes before any checker runs.
+All three languages produce the same small [intermediate representation](ir/README.md), which defines what a machine means.
 
 ## A machine
 
-This one gives out a limited budget, one call at a time.
+This machine gives out a limited budget, one call at a time.
 
 ```fennel
 (defmachine budget
@@ -49,7 +47,7 @@ This one gives out a limited budget, one call at a time.
 ```
 
 A step takes a state and an input, and returns a new state plus the work to do, here `run`.
-It performs no effects itself, so your program stays in charge of the outside world.
+It performs no effects itself, so the host program stays in charge of the outside world.
 
 A checker needs to know how far to look, so a [short file](examples/budget/domain.fnl) gives ranges for the numbers.
 
@@ -61,8 +59,8 @@ nix develop -c fennel verification/machines/native.fnl examples/budget/policy.fn
 PASS budget: 7 reachable states, 1 invariants
 ```
 
-Now forget the check that the call is affordable, by deleting `(<= input.cost state.left)`.
-The checker finds the shortest way to break the promise.
+Deleting `(<= input.cost state.left)` removes the check that a call is affordable.
+The checker then reports the shortest way to break the invariant.
 
 ```text
 FAIL budget: 4 reachable states, 1 invariants, invariant never-overspent
@@ -83,7 +81,7 @@ TypeScript ─┘                  └─ checked by    built-in explorer
 ```
 
 - **The language** has records, arrays, queues, choices and outputs. They are [compiled away](docs/machine-language.md) before anything runs or is checked.
-- **Refinement** lets you check that a detailed machine [still follows a simpler one](docs/preservation.md#direct-refinement-and-state-projection).
+- **Refinement** checks that a detailed machine [still follows a simpler one](docs/preservation.md#direct-refinement-and-state-projection).
 - **Properties over time**, such as "every request is eventually answered", have their own [small grammar](docs/verification-grammar.md).
 - **An independent interpreter** runs beside the compiled code to catch compiler mistakes.
 
@@ -92,25 +90,26 @@ Alloy is used to [cross-check one example](examples/chord/README.md#alloy-compar
 
 ## What a check means
 
-- A pass covers the ranges you gave, and says nothing beyond them.
+- A pass covers the ranges in the domain file, and says nothing beyond them.
 - The compiler is tested heavily but is not proved correct.
-- One source removes drift between model and code. It cannot tell you that the policy is the one you wanted, so [state important rules separately](docs/steering-contract.md).
+- One source removes drift between model and code. It cannot show that the policy is the intended one, so [state important rules separately](docs/steering-contract.md).
 - The machine is checked, and the program around it is not.
-- Compiling a machine can run code from its files, so only use ones you trust.
+- Compiling a machine can run code from its files, so use only trusted sources.
 
-Reach for TLA+ or Quint directly when the design involves many processes or has no code yet.
-Reach for Rattle or a proof assistant when you need proofs about the program itself.
+TLA+ or Quint is a better fit when a design involves many processes or has no code yet.
+Rattle or a proof assistant is a better fit when the program itself needs a proof.
 
 ## Use it
 
 Each release has [a package for Fennel, Hy and TypeScript](docs/releases.md).
-You need it while building, and a [checkout](docs/machine-language.md#using-the-library-outside-this-repository) works too.
+The packages are needed only while building in Fennel and TypeScript, and at run time too in Hy.
+Installing from a [checkout](docs/machine-language.md#using-the-library-outside-this-repository) also works.
 
 ## Where to go next
 
-| I want to | Read |
+| Goal | Read |
 | --- | --- |
-| Write my first machine | [Tutorial](docs/machine-language.md#tutorial-a-capped-counter) |
+| Write a first machine | [Tutorial](docs/machine-language.md#tutorial-a-capped-counter) |
 | See a realistic policy | [Which tool calls may run?](examples/approval/README.md) |
 | See harder problems | [Paxos, Chord, two-phase commit and puzzles](examples/README.md) |
 | Understand the math | [A reading path](docs/README.md#the-math-in-order) |

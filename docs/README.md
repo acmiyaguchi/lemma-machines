@@ -13,14 +13,14 @@
 ## The math, in order
 
 Each step answers one question and uses only the steps before it.
-You can stop after step 3 and use the library well.
+Steps 1 to 3 are enough to use the library well.
 
 | Step | Question | Idea | Read |
 | --- | --- | --- | --- |
 | 1 | What is one step? | A state, an input, the first action whose guard holds, and a new state | [From declarations to decisions](machine-theory.md#from-declarations-to-decisions) |
 | 2 | What can ever happen? | The set of states reachable from the start | [Reachability and safety](machine-theory.md#reachability-safety-and-progress), [exploration](exploration.md) |
 | 3 | What does a pass prove? | An invariant holds in every state reached within the given ranges | [When a result applies to an application](machine-theory.md#when-a-model-result-applies-to-an-application) |
-| 4 | Can we avoid visiting every state? | Induction: true at the start, and kept by every step | [Quint and Apalache](quint.md), [TLA+ and TLC](tlc.md) |
+| 4 | Can a check avoid visiting every state? | Induction: true at the start, and kept by every step | [Quint and Apalache](quint.md), [TLA+ and TLC](tlc.md) |
 | 5 | Does something good eventually happen? | Temporal logic and fairness | [Verification grammar](verification-grammar.md), [progress in Chord](progress.md) |
 | 6 | Does this machine follow a simpler one? | Refinement: each detailed step matches a simple step or changes nothing visible | [Refinement and projection](preservation.md#direct-refinement-and-state-projection) |
 | 7 | Can every invariant hold and the policy still be wrong? | Yes, so state rules about steps as well as states | [Steering contract](steering-contract.md) |

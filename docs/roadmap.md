@@ -1,7 +1,7 @@
 # Roadmap
 
 [The central question](https://github.com/acmiyaguchi/lemma-machines/issues/29) is when a property proved about a model also holds for the policy running in a host application.
-The [preservation contract](preservation.md) describes the evidence we have today.
+The [preservation contract](preservation.md) describes the current evidence.
 
 ## Shared semantics
 
@@ -21,8 +21,9 @@ For any further host experiment, use the boundary probe and the shared cases bef
 ## Production readiness
 
 The [M11 milestone](https://github.com/acmiyaguchi/lemma-machines/milestone/13) turns the library into something another repository can depend on.
-The language now covers the bounded policies we tried, except those that need composition.
-What remains is one real policy in an application, a first run of the [CI workflow](../.github/workflows/check.yml) and a tagged version.
+The language now covers the bounded policies tried so far, except those that need composition.
+The [CI workflow](../.github/workflows/check.yml) runs every check.
+What remains is one real policy in an application and a tagged version.
 The [batch example](../examples/batch/README.md) shows how to replace a Quint model of a policy, and what still needs Quint.
 
 ## Scheduled protocols

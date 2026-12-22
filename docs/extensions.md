@@ -93,7 +93,7 @@ Suppose a worker releases a resource, acquires it again, then receives a delayed
 Checking the worker's name would allow the stale release to free a live resource.
 A fresh acquisition token lets the machine distinguish the two requests.
 
-We want to describe this rule once in Fennel and ask three questions.
+The goal is to describe this rule once in Fennel and ask three questions.
 
 | Interpretation | Question |
 | --- | --- |
