@@ -80,7 +80,7 @@ TypeScript ─┘                  └─ checked by    built-in explorer
                                                 TLA+ and TLC
 ```
 
-- **The language** has records, arrays, queues, choices and outputs. They are [compiled away](docs/machine-language.md) before anything runs or is checked.
+- **The language** has records, arrays, queues, choices and outputs. Most of these are [compiled away](docs/machine-language.md), and a queue becomes an ordinary list.
 - **Refinement** checks that a detailed machine [still follows a simpler one](docs/preservation.md#direct-refinement-and-state-projection).
 - **Properties over time**, such as "every request is eventually answered", have their own [small grammar](docs/verification-grammar.md).
 - **An independent interpreter** runs beside the compiled code to catch compiler mistakes.
