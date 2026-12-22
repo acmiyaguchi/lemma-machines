@@ -53,7 +53,7 @@ Use the [compatibility baseline](docs/m8-baseline.md) to check suite discovery a
 - Keep the reference interpreter independent. It must never call the Fennel emitter, compile a generated expression or run a model checker. Production code never requires it.
 - Never weaken an independent check to make a change pass. The handwritten fixtures, negative controls and mutants exist because the compiled code and the interpreter share the elaborator and can agree on a wrong policy. A control that stops failing is a bug.
 - Generated steps must not mutate caller-owned state, input or initialization arguments.
-- `docs/machine-language.md` describes shipped behavior only, with the code as ground truth. Update it, and the README's limitations, in the same change as the behavior. Put proposals in `docs/machine-theory.md` or an issue.
+- `docs/machine-language.md` describes shipped behavior only, with the code as ground truth. Update it, and the [limits](docs/evidence.md#limits-of-the-evidence), in the same change as the behavior. Put proposals in `docs/machine-theory.md` or an issue.
 - Report finite-domain model results, Lua behavior and proofs separately. A model proof covers the stated domain and does not verify the compiler.
 - Do not change the upstream `fen` repository or publish packages unless an issue explicitly asks.
 - Treat machine sources and domain files as trusted input. Do not load untrusted ones.

@@ -1,5 +1,6 @@
 # Worked examples
 
+The [budget](budget/policy.fnl) is the smallest policy, and the [main page](../README.md#a-machine) walks through it.
 Start with the [capped counter](counter/README.md) or the [turn policy](turn/README.md) to compare declarations across three hosts.
 Run `nix develop -c make examples EXAMPLE=turn` to check the steering rule on compiled and interpreted transitions.
 

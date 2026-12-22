@@ -1,5 +1,7 @@
 # What a machine check establishes
 
+This note covers steps 1 to 3 of the [reading path](README.md#the-math-in-order), which also lists the symbols.
+
 A sequential machine answers one question at a time.
 Given a state and an input, which action runs and what state does it produce?
 Verification asks whether a property holds across a set of such decisions.
@@ -155,5 +157,5 @@ An independent pre-state, input and post-state rule rejects that transition.
 
 ## Proposed extensions
 
-[Outputs, explicit choices, composition and scheduling](extensions.md) are design proposals.
-The current sequential interface leaves I/O and scheduling to the host.
+[Composition and scheduling](extensions.md) are design proposals.
+A machine can describe requests as [outputs](machine-language.md#outputs), and the host still performs them and schedules calls.

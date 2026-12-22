@@ -14,7 +14,7 @@ from lemma import codec, elaborate as language
 from lemma.frontend import parse
 
 FILES = """
-    examples/approval/policy.fnl examples/batch/policy.fnl examples/batch/system.fnl examples/chord/original.fnl
+    examples/approval/policy.fnl examples/batch/policy.fnl examples/budget/policy.fnl examples/batch/system.fnl examples/chord/original.fnl
     examples/chord/corrected.fnl examples/counter/machine.fnl examples/job-runner/machine.fnl
     examples/mailbox/policy.fnl examples/problems/commit.fnl examples/problems/klotski.fnl
     examples/problems/paxos.fnl examples/problems/queens.fnl examples/progress/counter.fnl examples/turn/machine.fnl
