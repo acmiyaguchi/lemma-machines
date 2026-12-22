@@ -42,16 +42,16 @@ type Many<T> = T | undefined | Many<T>[];
 type Tagged = { type: string };
 
 type Decision<S, O> = Many<{ name: string; guard?: boolean; update: Partial<S>; emit?: Many<O> }>;
-type Rule<S, I extends Tagged, O> = {
+type Rule<S, I extends Tagged, O, U = S> = {
   [K in I["type"]]:
     | {
         name: string;
         input: K;
         guard: (state: S, input: Extract<I, { type: K }>) => boolean;
-        update: (state: S, input: Extract<I, { type: K }>) => Partial<S>;
+        update: (state: S, input: Extract<I, { type: K }>) => Partial<U>;
         emit?: (state: S, input: Extract<I, { type: K }>) => Many<O>;
       }
-    | { input: K; decide: (state: S, input: Extract<I, { type: K }>) => Decision<S, O> };
+    | { input: K; decide: (state: S, input: Extract<I, { type: K }>) => Decision<U, O> };
 }[I["type"]];
 
 type Machine<S, I extends Tagged, O = never> = {
@@ -59,4 +59,18 @@ type Machine<S, I extends Tagged, O = never> = {
   init: (...args: never[]) => { requires: boolean[]; fields: S };
   actions: Many<Rule<S, I, O>>;
   invariants: Record<string, (state: S) => boolean>;
+};
+
+// State, promises and laws that exist only while checking. C holds the fields
+// and E the events that are not calls to the machine.
+type About<S, I extends Tagged, Key extends string, Result> = {
+  [K in I["type"]]: { input: K } & { [P in Key]: (state: S, input: Extract<I, { type: K }>) => Result };
+}[I["type"]];
+
+type Checking<S, I extends Tagged, C = {}, E extends Tagged = never> = {
+  init?: (...args: never[]) => { requires: boolean[]; fields: C };
+  assume?: Many<About<S & C, I, "holds", boolean>>;
+  track?: Many<About<S & C, I, "update", Partial<C>>>;
+  actions?: Many<Rule<S & C, E, never, C>>;
+  invariants?: Record<string, (state: S & C) => boolean>;
 };

@@ -23,9 +23,9 @@ def surface(source):
     return json.loads(result.stdout)
 
 
-def capture(source):
+def capture(source, checked=False):
     data = surface(source)
-    tree = elaborate.machine(data["name"], [forms.load(s) for s in data["statements"]], data["at"])
+    tree = elaborate.machine(data["name"], [forms.load(s) for s in data["statements"]], data["at"], checked)
     return codec.write("ir", schema.normalize(tree))
 
 
@@ -97,11 +97,13 @@ def main():
         command = commands.add_parser(name, help=help_text)
         command.add_argument("source", type=Path, nargs="?" if COUNTER.exists() else None, default=COUNTER,
                              help="trusted TypeScript machine declaration")
+        if name == "export":
+            command.add_argument("--checked", action="store_true", help="include the checking block")
         if name == "build":
             command.add_argument("directory", type=Path)
     args = parser.parse_args()
     try:
-        text = capture(args.source)
+        text = capture(args.source, getattr(args, "checked", False))
         machine = codec.read("ir", text)
     except ValueError as exc:
         parser.error(str(exc))

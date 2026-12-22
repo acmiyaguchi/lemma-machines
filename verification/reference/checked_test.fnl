@@ -78,9 +78,11 @@
                 (state {:open int :cap int :held (array 2 bool) :closed bool})
                 (input :take {:id int}) (input :finish {:id int}) (input :close)
                 (init [cap int] (requires (> cap 0)) (requires (<= cap 2)) {:open 0 : cap :held false :closed false})
-                (action take :take (and (not state.closed) (not (at state.held input.id true)) (< state.open state.cap))
+                (defn holds? [held (array 2 bool) id int] (at held id false))
+                (action take :take (and (not state.closed) (> input.id 0) (<= input.id 2) (not (holds? state.held input.id))
+                                        (< state.open state.cap))
                   {:open (+ state.open 1) :held (put state.held input.id true)})
-                (action finish :finish (and (at state.held input.id false) (> state.open 0))
+                (action finish :finish (and (holds? state.held input.id) (> state.open 0))
                   {:open (- state.open 1) :held (put state.held input.id false)})
                 (action close :close (and (= state.open 0) (not state.closed)) {:closed true})
                 (invariant counts-held (= state.open (count (for [i 1 2] (at state.held i)))))
@@ -120,18 +122,78 @@
           ;; Only the emitted code changes here. The IR and the block do not.
           (let [r (explorer.validate src m d (diff.emitted-backend :late-cap {:< :<=}))]
             (assert.are.equal :translation r.failure)))))
+    (it "accepts a pair of exports only when one is the other with a block added"
+      (fn []
+        (fn read [m] (wire.read :ir (wire.write :ir m)))
+        ;; The block of batch reads arrays first, which could take helper names.
+        (each [_ path (ipairs [(.. TICKETS "machine.fnl") (.. BATCH "policy.fnl")])]
+          (let [m (assert (interp.parse (runner.read-file path) path))]
+            (assert.are.equal m.name (. (checked.exported "m.ir" (read m) (read (ir.checked m))) :machine :name))))
+        (let [text "(defmachine m (state {:a (array 2 int) :n int}) (input :go {:i int})
+                      (init [] {:a 0 :n 0})
+                      (action go :go (= (at state.a input.i 0) 0) {:n (at state.a input.i 7)})
+                      (checking (state {:b (array 2 bool)}) (init {:b false})
+                        (defn seen? [b (array 2 bool) i int] (at b i false))
+                        (assume :go (not (seen? state.b input.i)))))"
+              m (assert (interp.parse text "m.fnl"))]
+          (checked.exported "m.ir" (read m) (read (ir.checked m)))
+          (each [_ [edit what] (ipairs
+              [[#(set $1.name "other") "its name"]
+               [#(table.remove $1.state 1) nil]
+               [#(tset $1.state 1 :type {:kind :bool}) "its state"]
+               [#(tset $1.init.fields 1 :value :value 5) "its init"]
+               [#(set (. $1.actions 1 :guard) {:op :lit :value true :type {:kind :bool}}) nil]
+               [#(set (. $1.actions 1 :guard :op) :not=) "action go"]
+               [#(set (. $1.helpers 1 :body) {:op :lit :value 0 :type {:kind :int}}) "action go"]
+               [#(set (. $1.actions 1 :update) [{:field :n :value {:op :lit :value 3 :type {:kind :int}}}]) "action go"]])]
+            (let [shipped (read m)
+                  _ (edit shipped)
+                  (ok why) (pcall checked.exported "m.ir" shipped (read (ir.checked m)))]
+              (if what
+                  (do (assert.is_false ok what)
+                      (assert.truthy (string.find why (.. "since " what " differs") 1 true) why))
+                  ;; Dropping something leaves a machine the export still contains.
+                  (assert.is_true ok why)))))))
     (it "counts the calls that assumptions leave out"
       (fn []
         (fn count [?from ?to]
           (let [src (source (.. TICKETS "machine.fnl") ?from ?to)
                 m (assert (checked.parse src.text src.filename))
                 d (domain.build m (fennel.dofile (.. TICKETS "domain.fnl")))
-                (observe counts) (checked.coverage m d.inputs)]
+                (observe counts) (checked.coverage m d)]
             (assert.is_true (. (explorer.validate src m d nil observe) :complete?))
             counts))
-        (assert.are.same {:take {:offered 6 :excluded 18} :finish {:offered 6 :excluded 14}
-                          :close {:offered 2 :excluded 0}} (count))
-        (assert.are.equal 0 (. (count "(at state.held input.id false))\n" "false)\n") :finish :offered))))))
+        (let [{: inputs : starts} (count)]
+          (assert.are.same {:take {:offered 6 :excluded 18} :finish {:offered 6 :excluded 14}
+                            :close {:offered 2 :excluded 0}} inputs)
+          (assert.are.same {:offered 2 :excluded 0} starts))
+        (assert.are.equal 0 (. (count "(assume :finish (holds? state.held input.id))" "(assume :finish false)")
+                               :inputs :finish :offered))
+        (assert.are.same {:offered 1 :excluded 1} (. (count "(requires (<= cap n))" "(requires (< cap n))") :starts))))
+    (it "still compares calls that assumptions leave out"
+      (fn []
+        ;; Only an id no caller may use reaches the second action.
+        (let [src {:filename "m.fnl"
+                   :text "(import-macros {: defmachine} :lemma-machines.macros)
+(defmachine m (state {:n int}) (input :go {:i int}) (init [] {:n 0})
+  (action near :go (<= input.i 1) {}) (action far :go (> input.i 1) {:n 1})
+  (checking (assume :go (< input.i 2))))"}
+              m (checked.load src)
+              d (domain.build m {:state {:n [0 1]} :input {:i [0 3]}})
+              (observe counts) (checked.coverage m d)]
+          (assert.is_true (. (explorer.validate src m d nil observe) :complete?))
+          (assert.are.same {:offered 0 :excluded 2} counts.actions.far)
+          (let [r (explorer.validate src m d (diff.emitted-backend :wrong {:> :<}))]
+            (assert.are.equal :translation r.failure))
+          ;; A fault at the excluded calls alone: a wrong answer, then a refusal.
+          (each [_ fault (ipairs [#(do (set $1.successor.n 0) $1)
+                                  #{:enabled [] :raised "m: no action accepts input go"}])]
+           (let [bad {:name :bad :prepare runner.backends.compiled.prepare :initial runner.backends.compiled.initial
+                     :transition (fn [h s i]
+                                   (let [r (runner.backends.compiled.transition h s i)]
+                                     (if (> i.i 1) (fault r) r)))}
+                 r (explorer.validate src m d bad)]
+             (assert.are.equal :translation r.failure))))))))
 
 (describe "a handwritten system"
   (fn []

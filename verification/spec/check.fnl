@@ -8,10 +8,11 @@
 (local M {})
 
 (fn M.run [src companion ?tlc]
-  (let [count (accumulate [n 0 _ x (f.parser src.text src.filename)]
-                (if (and (f.list? x) (= :defmachine (tostring (. x 1)))) (+ n 1) n))
+  (let [count (if src.machine 1
+                  (accumulate [n 0 _ x (f.parser src.text src.filename)]
+                    (if (and (f.list? x) (= :defmachine (tostring (. x 1)))) (+ n 1) n)))
         _ (assert (= 1 count) (.. src.filename ": expected exactly one defmachine"))
-        m (assert (checked.parse src.text src.filename))
+        m (checked.load src)
         jobs (parse.parse m companion.text companion.filename)
         results []]
     (each [_ job (ipairs jobs)]

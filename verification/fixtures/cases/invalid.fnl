@@ -138,4 +138,156 @@
   (input :go {})
   (init [a int] {})
   (action go :go true {}))"
-          :diagnostic "invalid/nested-option.fnl:2: nested options are not supported"}]}
+          :diagnostic "invalid/nested-option.fnl:2: nested options are not supported"}
+         {:id :invalid/reads-check-only-field
+          :source "(defmachine bad
+  (state {:n int}) (input :go)
+  (init [] {:n 0})
+  (action go :go state.seen {:n 1})
+  (checking
+    (state {:seen bool}) (init {:seen false})
+    ))"
+          :diagnostic "invalid/reads-check-only-field.fnl:4: state field seen exists only while checking"}
+         {:id :invalid/sets-check-only-field
+          :source "(defmachine bad
+  (state {:n int}) (input :go)
+  (init [] {:n 0})
+  (action go :go true {:seen true})
+  (checking
+    (state {:seen bool}) (init {:seen false})
+    ))"
+          :diagnostic "invalid/sets-check-only-field.fnl:4: update sets seen, which exists only while checking"}
+         {:id :invalid/uses-check-only-constant
+          :source "(defmachine bad
+  (state {:n int}) (input :go)
+  (init [] {:n 0})
+  (action go :go true {:n (+ state.n extra)})
+  (checking
+    (state {:seen bool}) (init {:seen false})
+    (const extra 1)))"
+          :diagnostic "invalid/uses-check-only-constant.fnl:4: unknown name extra"}
+         {:id :invalid/uses-check-only-helper
+          :source "(defmachine bad
+  (state {:n int}) (input :go)
+  (init [] {:n 0})
+  (action go :go (odd? state.n) {})
+  (checking
+    (state {:seen bool}) (init {:seen false})
+    (defn odd? [n int] (= n 1))))"
+          :diagnostic "invalid/uses-check-only-helper.fnl:4: operation odd? is not allowed in a machine expression"}
+         {:id :invalid/track-sets-shipped-field
+          :source "(defmachine bad
+  (state {:n int}) (input :go)
+  (init [] {:n 0})
+  (action go :go true {})
+  (checking
+    (state {:seen bool}) (init {:seen false})
+    (track :go {:n 1})))"
+          :diagnostic "invalid/track-sets-shipped-field.fnl:7: track sets undeclared field n"}
+         {:id :invalid/check-only-action-on-shipped-input
+          :source "(defmachine bad
+  (state {:n int}) (input :go)
+  (init [] {:n 0})
+  (action go :go true {})
+  (checking
+    (state {:seen bool}) (init {:seen false})
+    (action again :go true {:seen true})))"
+          :diagnostic "invalid/check-only-action-on-shipped-input.fnl:7: action again may not handle go, an input of the machine; use assume or track"}
+         {:id :invalid/check-only-action-sets-shipped-field
+          :source "(defmachine bad
+  (state {:n int}) (input :go)
+  (init [] {:n 0})
+  (action go :go true {})
+  (checking
+    (state {:seen bool}) (init {:seen false})
+    (input :end) (action end :end true {:n 1})))"
+          :diagnostic "invalid/check-only-action-sets-shipped-field.fnl:7: update sets undeclared field n"}
+         {:id :invalid/assume-on-check-only-input
+          :source "(defmachine bad
+  (state {:n int}) (input :go)
+  (init [] {:n 0})
+  (action go :go true {})
+  (checking
+    (state {:seen bool}) (init {:seen false})
+    (input :end) (assume :end true) (action end :end true {})))"
+          :diagnostic "invalid/assume-on-check-only-input.fnl:7: assume needs an input of the machine, not end"}
+         {:id :invalid/duplicate-track
+          :source "(defmachine bad
+  (state {:n int}) (input :go)
+  (init [] {:n 0})
+  (action go :go true {})
+  (checking
+    (state {:seen bool}) (init {:seen false})
+    (track :go {}) (track :go {})))"
+          :diagnostic "invalid/duplicate-track.fnl:7: duplicate track go"}
+         {:id :invalid/check-only-output
+          :source "(defmachine bad
+  (state {:n int}) (input :go)
+  (init [] {:n 0})
+  (action go :go true {})
+  (checking
+    (state {:seen bool}) (init {:seen false})
+    (output :log)))"
+          :diagnostic "invalid/check-only-output.fnl:7: a checking block declares no outputs"}
+         {:id :invalid/assume-type
+          :source "(defmachine bad
+  (state {:n int}) (input :go)
+  (init [] {:n 0})
+  (action go :go true {})
+  (checking
+    (state {:seen bool}) (init {:seen false})
+    (assume :go state.n)))"
+          :diagnostic "invalid/assume-type.fnl:7: assume expects bool, got int"}
+         {:id :invalid/check-only-init-twice
+          :source "(defmachine bad
+  (state {:n int}) (input :go)
+  (init [] {:n 0})
+  (action go :go true {})
+  (checking
+    (state {:seen bool}) (init {:seen false})
+    (init {:seen true})))"
+          :diagnostic "invalid/check-only-init-twice.fnl:7: duplicate init"}
+         {:id :invalid/check-only-field-clash
+          :source "(defmachine bad
+  (state {:n int}) (input :go)
+  (init [] {:n 0})
+  (action go :go true {})
+  (checking
+    (state {:seen bool}) (init {:seen false})
+    (state {:n int})))"
+          :diagnostic "invalid/check-only-field-clash.fnl:7: duplicate state declaration while checking"}
+         {:id :invalid/shadowed-field
+          :source "(defmachine bad
+  (state {:n int}) (input :go)
+  (init [] {:n 0})
+  (action go :go true {})
+  (checking (state {:n bool}) (init {:n false})))"
+          :diagnostic "invalid/shadowed-field.fnl:1: state field n is declared both by the machine and while checking"}
+         {:id :invalid/uninitialized-check-only-field
+          :source "(defmachine bad
+  (state {:n int}) (input :go)
+  (init [] {:n 0})
+  (action go :go true {})
+  (checking (state {:seen bool})))"
+          :diagnostic "invalid/uninitialized-check-only-field.fnl:1: init must set field seen"}
+         {:id :invalid/two-checking-blocks
+          :source "(defmachine bad
+  (state {:n int}) (input :go)
+  (init [] {:n 0})
+  (action go :go true {})
+  (checking (invariant a true)) (checking (invariant b true)))"
+          :diagnostic "invalid/two-checking-blocks.fnl:5: duplicate checking block"}
+         {:id :invalid/empty-checking-block
+          :source "(defmachine bad
+  (state {:n int}) (input :go)
+  (init [] {:n 0})
+  (action go :go true {})
+  (checking))"
+          :diagnostic "invalid/empty-checking-block.fnl:5: checking needs a statement"}
+         {:id :invalid/assume-outside-block
+          :source "(defmachine bad
+  (state {:n int}) (input :go)
+  (init [] {:n 0})
+  (action go :go true {})
+  (assume :go true))"
+          :diagnostic "invalid/assume-outside-block.fnl:5: unknown machine statement assume"}]}

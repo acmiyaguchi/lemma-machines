@@ -11,13 +11,13 @@ The [theory note](machine-theory.md) states the semantics more formally, and the
 The [typing and evaluation rules](semantics.md) cover each expression, including type joins, coercions and evaluation failures.
 
 The [Hy frontend and runtime](../hosts/python/README.md) share the [machine and trace format](../ir/README.md) with Fennel.
-They accept every form on this page except [checking blocks](#checking-blocks).
+They accept every form on this page.
 Hy spells boolean literals `True` and `False` and absence `None`.
 The portable Lua adapter and Hy backend reject malformed records and distinguish booleans from integers.
 They check signed 64-bit arithmetic at every intermediate operation and report overflow as an evaluation failure.
 The Fennel tutorial below uses the original macro with native Lua arithmetic and caller-supplied typed records.
 
-The optional [TypeScript frontend](../hosts/typescript/README.md#what-is-captured) accepts the same forms as Hy in [TypeScript syntax](../hosts/typescript/README.md#what-is-captured).
+The optional [TypeScript frontend](../hosts/typescript/README.md#what-is-captured) accepts the same forms in [TypeScript syntax](../hosts/typescript/README.md#what-is-captured).
 The [reader](../hosts/typescript/capture.cjs) uses the compiler API and never runs the declaration.
 The [checked JavaScript module](../hosts/typescript/runtime.cjs) uses signed 64-bit `bigint` values, well-formed Unicode strings and `undefined` for absence.
 The [builder](../hosts/typescript/ts_machine.py) also emits TypeScript declarations for the standalone Node API.
@@ -573,12 +573,19 @@ Tools that explore a machine, check its companion or generate a model use the ma
 There, an input is accepted when its assumption and the action's guard both hold, and the updates of both apply to the same earlier state.
 
 An assumption can hide a fault by leaving out the call that shows it.
-`lemma-check` reports how many calls it leaves out, and fails when an input is never accepted.
+`lemma-check` reports how many starts and calls are left out.
+It fails when an input is never accepted, or when every use of an action is left out.
+`lemma-verify`, Quint and TLC do not report this, so run `lemma-check` too.
+Calls that are left out are still compared between the compiled code and the interpreter.
 A block describes one way to call the machine.
 To check several, use separate systems with [`--refines`](#checking-without-a-solver).
 
-Only the Fennel reader accepts `checking`.
-Hy and TypeScript reject it.
+Fennel and Hy share this form, and [TypeScript](../hosts/typescript/README.md#checking-blocks) has a typed one.
+An export leaves the block out, and `--checked` exports the machine with it, as ordinary [portable IR](../ir/README.md).
+
+The assumptions are part of the evidence, not of the program.
+Nothing tests that a real caller keeps them, so cover them with tests of that caller.
+`track` sees the state before the call and the input, but not which action took it.
 
 ### Finite progress checks
 
@@ -837,6 +844,19 @@ lemma-check system.fnl domain.fnl --properties verify.fnl --refines refine.fnl
 
 It explores every state reachable within the domain, including any [checking block](#checking-blocks).
 In each one it checks the invariants, that no input enables two actions, and that the compiled Lua agrees with the reference interpreter.
+The machine may also be portable IR that any host exported, here from Hy.
+
+```sh
+python -m lemma export policy.hy > policy.ir
+python -m lemma export --checked policy.hy > checked.ir
+lemma-check policy.ir domain.fnl --checked checked.ir
+```
+
+Export both files again after a change.
+The command rejects a pair whose shipped decisions differ.
+It tests Lua generated from that IR, not the Python or JavaScript a host runs.
+A companion for exported IR names array elements by their flat names, such as `held1`.
+
 `--properties` checks a [companion](verification-grammar.md), including eventual behavior.
 `--refines` checks that each step of this machine is also a step of the machine you ship.
 Its file is a trusted Fennel table.

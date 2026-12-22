@@ -20,10 +20,10 @@
 ;; from jobs-id. Domains use it to give all elements one bound.
 (local origin (setmetatable {} {:__mode :k}))
 
-;; The machine a checking block describes, and what that machine adds. Kept
-;; beside the IR, so no emitter, export or wire format can carry it.
+;; A machine and the one its checking block describes, each found from the
+;; other. Kept beside the IR, so no emitter, export or wire format carries it.
 (local checks (setmetatable {} {:__mode :k}))
-(local additions (setmetatable {} {:__mode :k}))
+(local ships (setmetatable {} {:__mode :k}))
 
 ;; The widest generated lookup. Lua limits a call's registers, so a longer
 ;; array is read in blocks of this many elements.
@@ -1643,8 +1643,7 @@
                 (set a.guard (conjoin [(. promised a.input) a.guard] a.at)))
               (when (. tracks a.input)
                 (each [_ f (ipairs (. tracks a.input))] (table.insert a.update f))
-                (table.sort a.update #(< $1.field $2.field))))
-            (when ?extra (tset additions m {: events :assumes promised : tracks})))
+                (table.sort a.update #(< $1.field $2.field)))))
           (when (= 0 (length m.actions))
             (fail where "a machine needs an action"))
           (tset surface m {:state declared :inputs input-kinds :helpers declared-helpers
@@ -1672,8 +1671,7 @@
         (let [m (build name own)]
           (when block
             (let [checked (build name own block)]
-              (tset (. additions checked) :shipped m)
-              (tset checks m checked)))
+              (M.pair m checked)))
           m)))
 
     (fn declarations [machine]
@@ -1796,10 +1794,15 @@
   "The machine to check for m: m with its checking block, or m itself."
   (or (. checks m) m))
 
-(fn M.additions [m]
-  "What the checking block of a machine from M.checked added, or nil:
-   {: shipped : events {kind true} : assumes {kind expr} : tracks {kind fields}}."
-  (. additions m))
+(fn M.shipped [m]
+  "The machine that ships when m came from M.checked, or nil."
+  (. ships m))
+
+(fn M.pair [shipped checked]
+  "Record that checked is shipped with a checking block, as read from two files."
+  (tset checks shipped checked)
+  (tset ships checked shipped)
+  checked)
 
 (fn M.erase-outputs [m]
   "The same machine without outputs, which leaves its transitions unchanged."

@@ -12,13 +12,13 @@
 (local M {})
 
 (fn M.direct [src bounds]
-  (let [m (assert (checked.parse src.text src.filename))]
+  (let [m (checked.load src)]
     (explorer.validate src m (domain.build m bounds))))
 
 ;; Always use the unrestricted finite relation. An abstract environment that
 ;; filters behaviors would require a separate argument for its assumptions.
 (fn M.relation [src bounds]
-  (let [m (assert (checked.parse src.text src.filename))]
+  (let [m (checked.load src)]
     (graph.build src m {:name m.name :domain (domain.build m bounds) :exclude {}})))
 
 (fn key [record] (wire.write :trace record))

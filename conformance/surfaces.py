@@ -33,18 +33,21 @@ def reason(text):
 def sources(count, seed, files):
     lines = subprocess.run([conformance.FENNEL, "conformance/surfaces.fnl", str(count), str(seed), *files],
                            cwd=conformance.ROOT, text=True, stdout=subprocess.PIPE, check=True).stdout.split("\n")
-    return [lines[i:i + 3] for i in range(0, len(lines) - 1, 3)]
+    return [lines[i:i + 4] for i in range(0, len(lines) - 1, 4)]
 
 
 def compare(rows, differences=print):
     """Totals of agreeing and rejected machines, and of differences."""
     agreed = rejected = different = 0
-    for name, source, want in rows:
+    for name, source, *want in rows:
         try:
-            got = codec.write("ir", codec.strip_locations(parse(source, "m.hy")))
+            # What ships, then what is checked. They differ when there is a checking block.
+            got = [codec.write("ir", codec.strip_locations(parse(source, "m.hy", checked)))
+                   for checked in (False, True)]
         except (ValueError, hy.errors.HySyntaxError) as exc:
-            got = "rejected " + str(exc)
-        if got == want or got.startswith("rejected ") and reason(got) == reason(want):
+            got = ["rejected " + str(exc)] * 2
+        want, got = "\n".join(want), "\n".join(got)
+        if got == want or got.startswith("rejected ") and reason(got.split("\n")[0]) == reason(want.split("\n")[0]):
             agreed += not got.startswith("rejected ")
             rejected += got.startswith("rejected ")
         else:
@@ -59,6 +62,9 @@ FAULTS = [
     ('known[key] = f"capture{len(params) + 1}"', 'known[key] = "capture1"'),
     ('"<" if op == "min" else ">"', '"<"'),
     ("scopes, conditions = [env], [*conditions, test]", "scopes = [env]"),
+    ('conjoin([conjoin(promises[a["input"]], at), a["guard"]], a["at"])', 'a["guard"]'),
+    ('[*a["update"], *tracks.get(a["input"], [])]', '[*tracks.get(a["input"], []), *a["update"]][:len(a["update"])]'),
+    ("shipped = build(name, own, at, (), check_only)", "shipped = build(name, own, at, extra, check_only)"),
     ("if k % 2 else double", "if k % 2 == 0 else double"),
     ('if v != neutral:\n                return decided', 'if False:\n                return decided'),
 ]

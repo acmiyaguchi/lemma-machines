@@ -97,10 +97,24 @@ case "$1" in
     success "$checker" "$repo/verification/fixtures/check-only/machine.fnl" "$repo/verification/fixtures/check-only/domain.fnl"
     expect "PASS tickets: 9 reachable states, 3 invariants"
     expect "PASS tickets input finish: 6 calls offered, 14 excluded by assumptions"
-    sed 's/(assume :finish (at state.held input.id false))/(assume :finish false)/' \
+    sed 's/(assume :finish (holds? state.held input.id))/(assume :finish false)/' \
       "$repo/verification/fixtures/check-only/machine.fnl" > vacuous.fnl
     rejected "$checker" vacuous.fnl "$repo/verification/fixtures/check-only/domain.fnl"
     expect "FAIL tickets input finish: 0 calls offered"
+    # An assumption may not hide every use of one action while its input looks covered.
+    sed 's/^  (action finish .*/&\n  (action lost :finish (= state.open 0) {})/' \
+      "$repo/verification/fixtures/check-only/machine.fnl" > hidden.fnl
+    rejected "$checker" hidden.fnl "$repo/verification/fixtures/check-only/domain.fnl"
+    expect "FAIL tickets action lost: every one of its 16 calls is excluded by assumptions"
+    # Portable IR from any host is checked as a pair.
+    for part in "" --checked; do
+      (cd "$repo" && fennel hosts/fennel/bin/export.fnl $part verification/fixtures/check-only/machine.fnl) > "tickets$part.ir"
+    done
+    success "$checker" tickets.ir "$repo/verification/fixtures/check-only/domain.fnl" --checked tickets--checked.ir
+    expect "PASS tickets: 9 reachable states, 3 invariants"
+    sed 's/tickets/other/' tickets--checked.ir > other.ir
+    rejected "$checker" tickets.ir "$repo/verification/fixtures/check-only/domain.fnl" --checked other.ir
+    expect "the checked export is not of this machine, since its name differs"
     rejected "$checker" batch/system.fnl
     expect "usage: lemma-check"
     rejected "$checker" batch/system.fnl missing.fnl

@@ -192,3 +192,8 @@ Removing the copy also removed a check.
 The refinement caught any decision that differed, whether or not a law mentioned it.
 Two planted faults broke no law: a finished run that yields again, and a cancelled run that never commits.
 Both are now stated in the [companion](../examples/batch/verify.fnl).
+
+Hy and TypeScript accept the block too, and all three hosts must export the same bytes for both machines.
+A planted fault found a gap in checking exported files.
+A changed guard in the shipped file looked like one more assumption, so an out-of-date pair passed.
+`lemma-check` now requires that one export contains the other.
