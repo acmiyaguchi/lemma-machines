@@ -421,6 +421,8 @@ def resolve(x, env):
         if fields is None:
             fail(at, f"{root} is not available here")
         if parts[1] not in fields:
+            if root == "state" and parts[1] in env["check_only"]:
+                fail(at, f"state field {parts[1]} exists only while checking")
             fail(at, f"undeclared state field {parts[1]}" if root == "state" else
                  f"input {env['kind']} has no field {parts[1]}")
         return follow(reference(root, parts[1], fields[parts[1]], at), 2)
@@ -1032,6 +1034,8 @@ def record_form(x, env, at, what, declared):
     out = []
     for k, form in entries(x, at):
         if k not in declared:
+            if k in env["check_only"] and what[:4] != "emit":
+                fail(at, f"{what} sets {k}, which exists only while checking")
             fail(at, f"{what} sets undeclared field {k}")
         value = fit(elab(form, env), declared[k], at, f"field {k}")
         for field, _, path in flatten(k, declared[k]):
@@ -1120,7 +1124,7 @@ def emits(x, env):
 
 def action(name, x, env, at, guard, update):
     out = dict(name=name, input=env["kind"], guard=guard,
-               update=record_form(update, env, at, "update", env["state"]), at=at)
+               update=record_form(update, env, at, "update", env["assigned"]), at=at)
     emitted = emits(x, env)
     return out if emitted is None else dict(out, emit=emitted)
 
@@ -1163,8 +1167,33 @@ def decide(x, env, conditions):
 REPEATABLE = ("input", "output", "action", "on", "invariant", "for")
 
 
-def machine(name, statements, at):
+def machine(name, statements, at, checked=False):
+    """The machine to ship or, when checked, the one to check.
+
+    A checking block is always elaborated, into the second. The first is built as
+    if the block were absent, so it cannot depend on anything the block declares.
+    """
+    own = [s for s in statements if head(s) != "checking"]
+    blocks = [s for s in statements if head(s) == "checking"]
+    for s in blocks[1:]:
+        fail(s.at, "duplicate checking block")
+    if not blocks:
+        return build(name, own, at)
+    if len(blocks[0].items) < 2:
+        fail(blocks[0].at, "checking needs a statement")
+    extra = blocks[0].items[1:]
+    check_only = {k for s in extra if head(s) == "state" and len(s.items) > 1 and type(s.items[1]) is Rec
+                  for k, _ in s.items[1].entries}
+    shipped = build(name, own, at, (), check_only)
+    merged = build(name, own, at, extra, check_only)
+    return merged if checked else shipped
+
+
+def build(name, statements, at, extra=(), check_only=frozenset()):
+    """One machine from its statements, with those of a checking block in extra."""
     helpers, records, names, lifted = {}, {}, set(), {}
+    # What the block adds: fields, events, promises and records of what happened.
+    ghost, events, promises, tracks = {}, set(), {}, {}
     out = dict(name=name, state=None, inputs=[], params=[], init=None, helpers=[], actions=[], invariants=[])
 
     def claim(n, at):
@@ -1185,27 +1214,30 @@ def machine(name, statements, at):
             lifted[key] = new
         return lifted[key]
 
-    scope = dict(vars={}, lets={}, consts={}, helpers=helpers, records=records, lift=lift, outputs=None)
+    scope = dict(vars={}, lets={}, consts={}, helpers=helpers, records=records, lift=lift, outputs=None,
+                 check_only=check_only)
     rows = []
 
-    def unroll(s, env, inside=False):
+    def unroll(s, env, added, inside=False):
         op = head(s)
         if op is None:
             fail(s.at, "expected a machine statement")
-        if inside and op not in REPEATABLE:
-            fail(s.at, "for accepts only input, output, action, on, invariant and for")
+        if inside and op not in REPEATABLE and not (added and op in ("assume", "track")):
+            fail(s.at, "for accepts only input, output, action, on, invariant and for"
+                 + (", and assume and track while checking" if added else ""))
         if op != "for":
-            rows.append((op, s, env))
+            rows.append((op, s, env, added))
             return
         if len(s.items) < 3:
             fail(s.at, "for needs a body")
         for inner in ranges(s.items[1], env, s.at):
             for child in s.items[2:]:
-                unroll(child, inner, True)
+                unroll(child, inner, added, True)
 
-    for s in statements:
+    # The block comes last, so the machine's own statements also come first below.
+    for added, s in [*((False, s) for s in statements), *((True, s) for s in extra)]:
         if head(s) != "const":
-            unroll(s, scope)
+            unroll(s, scope, added)
             continue
         if len(s.items) != 3:
             fail(s.at, "const takes a name and a constant int or bool")
@@ -1222,7 +1254,7 @@ def machine(name, statements, at):
             fail(s.at, message)
         return s.items[1:]
 
-    for op, s, env in rows:
+    for op, s, env, _ in rows:
         if op == "record":
             rname, form = parts(s, 2, 2, "record takes a name and a table of field types")
             rname = sym_name(rname, s.at, "record name")
@@ -1230,14 +1262,21 @@ def machine(name, statements, at):
                 fail(s.at, f"duplicate type {rname}")
             records[rname] = {"kind": "record", "fields": fields_form(form, env, s.at, "record")}
     declared = {"input": {}, "output": {}}
-    state = None
-    for op, s, env in rows:
-        if op == "state":
+    state = recorded = None
+    for op, s, env, added in rows:
+        if op == "state" and added:
+            if recorded is not None:
+                fail(s.at, "duplicate state declaration while checking")
+            recorded = fields_form(*parts(s, 1, 1, "state takes a table of field types"), env, s.at, "state")
+            ghost = by_name(recorded)
+        elif op == "output" and added:
+            fail(s.at, "a checking block declares no outputs")
+        elif op == "state":
             if state is not None:
                 fail(s.at, "duplicate state declaration")
             fields = fields_form(*parts(s, 1, 1, "state takes a table of field types"), env, s.at, "state")
             state = by_name(fields)
-            out["state"] = in_order(flat_fields(fields, s.at, "state field"))
+            stored = fields
         elif op in declared:
             kind, *rest = parts(s, 1, 2, f"{op} takes a kind and a table of field types")
             kind = label(kind, env, s.at, f"{op} kind")
@@ -1250,9 +1289,17 @@ def machine(name, statements, at):
                     if f["type"]["kind"] == "queue":
                         fail(s.at, f"input field {f['name']} is a queue; send one item at a time")
             declared[op][kind] = by_name(fields)
+            if added:
+                events.add(kind)
             out.setdefault(op + "s", []).append(dict(kind=kind, fields=flat))
     if state is None:
         fail(at, "missing state declaration")
+    for f in recorded or []:
+        if f["name"] in state:
+            fail(at, f"state field {f['name']} is declared both by the machine and while checking")
+    own = {**state}
+    state = {**state, **ghost}
+    out["state"] = in_order(flat_fields([*stored, *(recorded or [])], at, "state field"))
     for what in ("input", "output"):
         shared = {}
         for v in out.get(what + "s", []):
@@ -1266,15 +1313,22 @@ def machine(name, statements, at):
         """env with parameters in scope, which hide constants of that name."""
         return dict(env, vars=by_name(params), consts={**env["consts"], **{p["name"]: None for p in params}})
 
-    def action_env(form, who, s, env):
+    def action_env(form, who, s, env, added=None):
         kind = label(form, env, s.at, "input kind")
         if kind not in declared["input"]:
             fail(s.at, f"{who} uses undeclared input {kind}")
-        return dict(env, state=state, input=declared["input"][kind], kind=kind,
-                    outputs=declared["output"] if "outputs" in out else None)
+        if added == "action" and kind not in events:
+            fail(s.at, f"{who} may not handle {kind}, an input of the machine; use assume or track")
+        if added == "rule" and kind in events:
+            fail(s.at, f"{who} needs an input of the machine, not {kind}")
+        return dict(env, state=state, assigned=ghost if added else state,
+                    input=declared["input"][kind], kind=kind,
+                    outputs=None if added or "outputs" not in out else declared["output"])
 
     def add(a):
         claim(a["name"], a["at"])
+        if "outputs" in out:
+            a.setdefault("emit", [])
         out["actions"].append(a)
 
     def helper_body(env, params):
@@ -1282,7 +1336,14 @@ def machine(name, statements, at):
         env.pop("state", None)
         return env
 
-    for op, s, env in rows:
+    def complete(fields, declared, at):
+        """Check that init sets every field of its part of the machine."""
+        given = {f["field"] for f in fields}
+        for f in in_order(flat_fields([dict(name=k, type=t) for k, t in declared.items()], at, "state field")):
+            if f["name"] not in given and f["type"]["kind"] != "option":
+                fail(at, f"init must set field {f['name']}")
+
+    for op, s, env, _ in rows:
         if op == "defn":
             hname, params, body = parts(s, 3, 3, "defn takes a name, parameters and one expression")
             hname = sym_name(hname, s.at, "helper name")
@@ -1296,37 +1357,55 @@ def machine(name, statements, at):
             helpers[hname] = dict(params=params, type=body["type"])
             out["helpers"].append(dict(name=hname, params=flat_fields(params, s.at, "helper parameter"),
                                        body=body, type=body["type"], at=s.at))
-    for op, s, env in rows:
+    started = False
+    for op, s, env, added in rows:
         if op in ("state", "input", "output", "record", "defn"):
             continue
         if op == "init":
-            if out["init"]:
+            if started if added else out["init"]:
                 fail(s.at, "duplicate init")
-            seq, *requires, fields = parts(s, 2, len(s.items), "init takes parameters and a record")
-            params = typed_params(seq, env, s.at, True)
+            if added and not out["init"]:
+                fail(at, "missing init")
+            # A checking block starts its own fields from the machine's
+            # parameters, so its init repeats no parameter list.
+            seq, *requires, fields = ([None, *parts(s, 1, len(s.items), "init takes a record")] if added else
+                                      parts(s, 2, len(s.items), "init takes parameters and a record"))
+            params = out["params"] if added else typed_params(seq, env, s.at, True)
             env = without(env, params)
             for r in requires:
                 if head(r) != "requires" or len(r.items) != 2:
                     fail(r.at, "init expects (requires expr) forms before its record")
             requires = [expect(elab(r.items[1], env), BOOL, s.at, "requires") for r in requires]
-            fields = record_form(fields, env, s.at, "init", state)
-            given = {f["field"] for f in fields}
-            for f in out["state"]:
-                if f["name"] not in given and f["type"]["kind"] != "option":
-                    fail(s.at, f"init must set field {f['name']}")
-            out["params"] = params
-            out["init"] = dict(requires=requires, fields=fields, at=s.at)
+            fields = record_form(fields, env, s.at, "init", ghost if added else state)
+            complete(fields, ghost if added else own, s.at)
+            if added:
+                started = True
+                out["init"]["requires"] += requires
+                out["init"]["fields"] = in_order([*out["init"]["fields"], *fields], "field")
+            else:
+                out["params"] = params
+                out["init"] = dict(requires=requires, fields=fields, at=s.at)
+        elif op == "assume" and added:
+            kind, test = parts(s, 2, 2, "assume takes an input kind and a condition")
+            env = action_env(kind, "assume", s, env, "rule")
+            promises.setdefault(env["kind"], []).append(expect(elab(test, env), BOOL, s.at, "assume"))
+        elif op == "track" and added:
+            kind, fields = parts(s, 2, 2, "track takes an input kind and a record")
+            env = action_env(kind, "track", s, env, "rule")
+            if env["kind"] in tracks:
+                fail(s.at, f"duplicate track {env['kind']}")
+            tracks[env["kind"]] = record_form(fields, env, s.at, "track", ghost)
         elif op == "action":
             if before_emits(s) != 5:
                 fail(s.at, "action takes a name, an input kind, a guard, a record and any emits")
             aname = named(s.items[1], env, s.at, "action name")
-            env = action_env(s.items[2], f"action {aname}", s, env)
+            env = action_env(s.items[2], f"action {aname}", s, env, added and "action")
             guard = expect(elab(s.items[3], env), BOOL, s.at, "guard")
             add(action(aname, s, env, s.at, guard, s.items[4]))
         elif op == "on":
             if len(s.items) < 4:
                 fail(s.at, "on takes an input kind, a condition and actions")
-            env = action_env(s.items[1], "on", s, env)
+            env = action_env(s.items[1], "on", s, env, added and "action")
             condition = expect(elab(s.items[2], env), BOOL, s.at, "on condition")
             for child in s.items[3:]:
                 for a in decide(child, env, [condition]):
@@ -1341,6 +1420,13 @@ def machine(name, statements, at):
             fail(s.at, f"unknown machine statement {op}")
     if not out["init"]:
         fail(at, "missing init")
+    if ghost and not started:
+        complete([], ghost, at)
+    # A caller keeps its promises, and the record follows every accepted call.
+    for a in out["actions"]:
+        if a["input"] in promises:
+            a["guard"] = conjoin([conjoin(promises[a["input"]], at), a["guard"]], a["at"])
+        a["update"] = in_order([*a["update"], *tracks.get(a["input"], [])], "field")
     if not out["actions"]:
         fail(at, "a machine needs an action")
     return out

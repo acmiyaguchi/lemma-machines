@@ -1,0 +1,4 @@
+# from	to	expect	description
+(- state.open 1)	(- state.open 0)	inv_counts_held	the shipped machine forgets that a ticket finished
+(< state.open state.cap)	(<= state.open state.cap)	inv_within_cap	the shipped machine takes one ticket past the cap
+{:held (put state.held input.id true)}	{}	inv_counts_held	the record misses a taken ticket

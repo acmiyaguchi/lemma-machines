@@ -1,5 +1,6 @@
 ;; Build reachable graphs of typed machine states paired with scheduler cursors.
 ;; Check each observed decision against compiled Lua before retaining an edge.
+(local checked (require :verification.reference.checked))
 (local interp (require :verification.reference.interpreter))
 (local runner (require :verification.fixtures.runner))
 (local diff (require :verification.replay.differential))
@@ -26,7 +27,7 @@
   (values tag next-cursor))
 
 (fn M.build [src m env]
-  (let [backend runner.backends.compiled
+  (let [backend (checked.backend m runner.backends.compiled)
         prepared (backend.prepare src)
         handle (assert prepared.machine prepared.diagnostic)
         h (interp.load m)

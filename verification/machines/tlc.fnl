@@ -7,6 +7,7 @@
 (local discovery (require :verification.machines.discovery))
 (local mutants (require :verification.lib.mutants))
 (local tla (require :verification.tla.tla))
+(local checked (require :verification.reference.checked))
 (local interp (require :verification.reference.interpreter))
 (local runner (require :verification.fixtures.runner))
 (local explorer (require :verification.exploration.explorer))
@@ -76,7 +77,7 @@
         original (runner.read-file filename)
         src {: filename :text (if ?row (mutants.replace-once original ?row.from ?row.to)
                                  original)}
-        m (assert (interp.parse src.text filename))
+        m (assert (checked.parse src.text filename))
         bounds (fennel.dofile (.. dir "/domain.fnl"))
         companion (.. dir "/verify.fnl")
         properties (case (proc.read companion)

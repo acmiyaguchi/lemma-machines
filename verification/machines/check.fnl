@@ -51,7 +51,7 @@
   (let [checker (ir.new {:sym? fennel.sym?
                          :list? fennel.list?
                          :sequence? fennel.sequence?})]
-    (checker.elaborate-form (find-machine text path))))
+    (ir.checked (checker.elaborate-form (find-machine text path)))))
 
 (fn write [path text]
   (let [f (assert (io.open path :w))]

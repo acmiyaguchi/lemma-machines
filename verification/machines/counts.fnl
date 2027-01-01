@@ -6,7 +6,7 @@
 (local discovery (require :verification.machines.discovery))
 (local quint (require :verification.quint.quint))
 (local domain (require :verification.domains.domain))
-(local interp (require :verification.reference.interpreter))
+(local checked (require :verification.reference.checked))
 (local explorer (require :verification.exploration.explorer))
 
 (fn claim [m bounds d count]
@@ -25,7 +25,7 @@
 
 (each [_ dir (ipairs (if (> (length arg) 0) arg (discovery.suites)))]
   (let [path (.. dir "/machine.fnl")
-        m (assert (interp.parse (proc.read path) path))
+        m (assert (checked.parse (proc.read path) path))
         bounds (fennel.dofile (.. dir "/domain.fnl"))
         d (domain.build m bounds)
         native (explorer.search m d)

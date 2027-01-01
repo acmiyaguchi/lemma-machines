@@ -61,7 +61,8 @@ Every form in the [language reference](../../docs/machine-language.md) works in 
 | `{: name}` | `{:name name}` |
 | `;;` comments and `(import-macros ...)` | `;` comments and no import |
 
-The [approval policy](../../examples/approval/policy.hy) uses most of them.
+The [approval policy](../../examples/approval/policy.hy) uses most of them, and [tickets](../../verification/fixtures/check-only/machine.hy) has a [checking block](../../docs/machine-language.md#checking-blocks).
+Use `python -m lemma export --checked` for the machine with its block.
 A `let` value used twice is evaluated twice here, while compiled Fennel evaluates it once.
 
 ## Cross-host checks

@@ -115,7 +115,7 @@ def relation(work, case, path, machine, module, command):
 # of them, so none is supported on paper only.
 OPERATIONS = set("""* + - < <= = > >= and at choose const count default defn emit enum find first for if
     init input invariant length let max min not not= on option or output push put queue remove requires
-    some? state action array when""".split())
+    some? state action array when assume checking track""".split())
 
 
 def operations():
@@ -124,14 +124,14 @@ def operations():
     def visit(form):
         if form["k"] == "call":
             used.add(form["items"][0]["parts"][0])
+            if form["items"][0]["parts"] == ["defn"]:
+                helpers.add(form["items"][1]["parts"][0])
         for x in form.get("items", []):
             visit(x)
         for _, x in form.get("entries", []):
             visit(x)
     for case in cases.CASES:
         for statement in surface(cases.source(case, "ts"))["statements"]:
-            if statement["items"][0]["parts"] == ["defn"]:
-                helpers.add(statement["items"][1]["parts"][0])
             visit(statement)
     codec.require(not OPERATIONS - used, f"no TypeScript case uses {sorted(OPERATIONS - used)}")
     codec.require(not used - OPERATIONS - helpers, f"unlisted forms {sorted(used - OPERATIONS - helpers)}")

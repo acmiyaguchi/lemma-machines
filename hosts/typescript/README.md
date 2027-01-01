@@ -111,6 +111,30 @@ The forms below match the [language reference](../../docs/machine-language.md), 
 | `a ? rule : b ? rule : undefined` in `decide` | `choose` |
 | a list of rules in `decide` | separate actions with their own guards |
 
+### Checking blocks
+
+A [checking block](../../docs/machine-language.md#checking-blocks) is a second constant after the machine.
+
+```ts
+const n = 2n;
+type CheckState = { held: FixedArray<typeof n, boolean> };
+
+const checking: Checking<State, Input, CheckState> = {
+  init: (cap: bigint) => ({ requires: [cap <= n], fields: { held: fill(false) } }),
+  assume: [{ input: "finish", holds: (state, input) => at(state.held, input.id, false) }],
+  track: [{ input: "finish", update: (state, input) => ({ held: put(state.held, input.id, false) }) }],
+  invariants: { "counts-held": state => state.open === count(state.held) },
+};
+```
+
+Every constant, type and function between the machine and this one belongs to the block and is not shipped.
+Put anything the machine itself uses above it.
+Every property is optional.
+`init` repeats the machine's leading parameters, since TypeScript needs their types.
+`type CheckInput` and a fourth type argument add events, handled by rules in `actions`.
+The compiler rejects a machine that reads `CheckState` and a block that updates `State`.
+The [fixture](../../verification/fixtures/check-only/machine.ts) shows every part.
+
 Names may be templates such as `` `place-${c}` ``.
 Store a call's result in a `const` before reading one of its fields.
 A `const` used twice is evaluated twice in JavaScript, while compiled Fennel evaluates it once.

@@ -1,5 +1,5 @@
 ;; Every step of system.fnl must be the step policy.fnl takes when called.
-{:policy "policy.fnl"
+{:policy "../../../examples/batch/policy.fnl"
  ;; What the shipped policy keeps of the system's state.
  :state (fn [s] {:phase s.phase :n s.n :cap s.cap :next s.next :active s.active
                  :completed s.completed :last s.last :unwind s.unwind})

@@ -14,11 +14,12 @@ from lemma import codec, elaborate as language
 from lemma.frontend import parse
 
 FILES = """
-    examples/approval/policy.fnl examples/batch/policy.fnl examples/budget/policy.fnl examples/batch/system.fnl examples/chord/original.fnl
+    examples/approval/policy.fnl examples/batch/policy.fnl examples/budget/policy.fnl examples/chord/original.fnl
     examples/chord/corrected.fnl examples/counter/machine.fnl examples/job-runner/machine.fnl
     examples/mailbox/policy.fnl examples/problems/commit.fnl examples/problems/klotski.fnl
     examples/problems/paxos.fnl examples/problems/queens.fnl examples/progress/counter.fnl examples/turn/machine.fnl
     examples/turn-requests/machine.fnl ir/fixtures/clear/machine.fnl ir/fixtures/probe/machine.fnl
+    verification/fixtures/batch-system/system.fnl verification/fixtures/check-only/machine.fnl
     verification/fixtures/dispatch/machine.fnl verification/fixtures/heartbeat/machine.fnl
     verification/fixtures/queues/machine.fnl verification/fixtures/token-ring/machine.fnl
     verification/fixtures/cases/invalid.fnl""".split()
@@ -32,18 +33,21 @@ def reason(text):
 def sources(count, seed, files):
     lines = subprocess.run([conformance.FENNEL, "conformance/surfaces.fnl", str(count), str(seed), *files],
                            cwd=conformance.ROOT, text=True, stdout=subprocess.PIPE, check=True).stdout.split("\n")
-    return [lines[i:i + 3] for i in range(0, len(lines) - 1, 3)]
+    return [lines[i:i + 4] for i in range(0, len(lines) - 1, 4)]
 
 
 def compare(rows, differences=print):
     """Totals of agreeing and rejected machines, and of differences."""
     agreed = rejected = different = 0
-    for name, source, want in rows:
+    for name, source, *want in rows:
         try:
-            got = codec.write("ir", codec.strip_locations(parse(source, "m.hy")))
+            # What ships, then what is checked. They differ when there is a checking block.
+            got = [codec.write("ir", codec.strip_locations(parse(source, "m.hy", checked)))
+                   for checked in (False, True)]
         except (ValueError, hy.errors.HySyntaxError) as exc:
-            got = "rejected " + str(exc)
-        if got == want or got.startswith("rejected ") and reason(got) == reason(want):
+            got = ["rejected " + str(exc)] * 2
+        want, got = "\n".join(want), "\n".join(got)
+        if got == want or got.startswith("rejected ") and reason(got.split("\n")[0]) == reason(want.split("\n")[0]):
             agreed += not got.startswith("rejected ")
             rejected += got.startswith("rejected ")
         else:
@@ -58,6 +62,9 @@ FAULTS = [
     ('known[key] = f"capture{len(params) + 1}"', 'known[key] = "capture1"'),
     ('"<" if op == "min" else ">"', '"<"'),
     ("scopes, conditions = [env], [*conditions, test]", "scopes = [env]"),
+    ('conjoin([conjoin(promises[a["input"]], at), a["guard"]], a["at"])', 'a["guard"]'),
+    ('[*a["update"], *tracks.get(a["input"], [])]', '[*tracks.get(a["input"], []), *a["update"]][:len(a["update"])]'),
+    ("shipped = build(name, own, at, (), check_only)", "shipped = build(name, own, at, extra, check_only)"),
     ("if k % 2 else double", "if k % 2 == 0 else double"),
     ('if v != neutral:\n                return decided', 'if False:\n                return decided'),
 ]

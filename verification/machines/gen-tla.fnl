@@ -1,13 +1,13 @@
 ;; Write the reachability and induction models to an existing scratch directory.
 (local fennel (require :fennel))
 (set fennel.path (.. "./hosts/fennel/src/?.fnl;./?.fnl;" fennel.path))
-(local interp (require :verification.reference.interpreter))
+(local checked (require :verification.reference.checked))
 (local runner (require :verification.fixtures.runner))
 (local tla (require :verification.tla.tla))
 
 (let [[filename domain out] arg
       _ (assert out "usage: gen-tla.fnl machine.fnl domain.fnl scratch-dir")
-      m (assert (interp.parse (runner.read-file filename) filename))
+      m (assert (checked.parse (runner.read-file filename) filename))
       (model cfg d) (tla.model m (fennel.dofile domain))]
   (each [name text (pairs {:Machine.tla model :Machine.cfg cfg
                             :Induction.cfg (cfg:gsub "INIT Init" "INIT Induction")})]

@@ -1,7 +1,8 @@
 ;; The batch policy together with any runtime that follows its protocol. The
 ;; inputs are the runtime's free choices, the guards are what it promises, and
 ;; `task` records what really happened so the laws need not trust the counters.
-;; Never shipped: refine.fnl checks that each step here is a step of policy.fnl.
+;; Kept as an independent reference: checked_test.fnl compares the checking block
+;; of examples/batch/policy.fnl with this version, written by hand before blocks.
 (import-macros {: defmachine} :lemma-machines.macros)
 (defmachine batch-system
   (const size 3)

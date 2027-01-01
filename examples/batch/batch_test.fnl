@@ -1,14 +1,14 @@
-;; The shipped batch policy against a closed system of it and its runtime.
+;; The shipped batch policy, checked with its block. Each planted fault must
+;; break a law or a companion property.
 (local fennel (require :fennel))
+(local check (require :verification.spec.check))
+(local checked (require :verification.reference.checked))
 (local domain (require :verification.domains.domain))
 (local explorer (require :verification.exploration.explorer))
-(local interp (require :verification.reference.interpreter))
 (local mutants (require :verification.lib.mutants))
-(local refinement (require :verification.correspondence.refinement))
 (local runner (require :verification.fixtures.runner))
 (local DIR "examples/batch/")
 (local bounds (fennel.dofile (.. DIR "domain.fnl")))
-(local spec (fennel.dofile (.. DIR "refine.fnl")))
 (fn source [name ?from ?to]
   (let [text (runner.read-file (.. DIR name))]
     {:filename (.. DIR name) :text (if ?from (mutants.replace-once text ?from ?to) text)}))
@@ -16,42 +16,39 @@
 (local small (collect [k v (pairs bounds)] k v))
 (set small.params {:n [1 2] :cap [1 2]})
 (fn search [src b]
-  (let [m (assert (interp.parse src.text src.filename))]
+  (let [m (assert (checked.parse src.text src.filename))]
     (explorer.search m (domain.build m b))))
 
 (describe "batch policy"
   (fn []
-    (local graph (refinement.relation (source "system.fnl") small))
-    (it "takes every step of the checked system"
-      (fn []
-        (let [r (refinement.embed (refinement.relation (source "system.fnl") bounds)
-                                  (source "policy.fnl") spec)]
-          (assert.is_nil r.failure)
-          (assert.are.equal 6476 r.visible)
-          (assert.are.equal 936 r.hidden))))
     (it "keeps every law in all reachable states"
       (fn []
-        (let [r (search (source "system.fnl") bounds)]
+        (let [r (search (source "policy.fnl") bounds)]
           (assert.is_true r.complete? r.name)
           (assert.are.equal 5014 r.states))))
-    (it "is refuted when the shipped policy departs from the system"
-      (fn []
-        (each [_ [from to] (ipairs
-            [["(< active state.cap)" "(<= active state.cap)"]
-             ["(max last task)" "task"]
-             ["(= state.completed state.n) :commit" "false :commit"]
-             ["{:phase :cancel :unwind input.unwind}" "{:phase :cancel}"]
-             [": cap :next 1" ": cap :next 2"]
-             ["(action yielded :yielded (= state.phase :yield)" "(action yielded :yielded false"]])]
-          (let [r (refinement.embed graph (source "policy.fnl" from to) spec)]
-            (assert.is_string r.failure from)
-            (assert.is_string r.trace from)))))
-    (it "breaks a law when the design itself is wrong"
+    (it "breaks a law when a decision is wrong"
       (fn []
         (each [_ [from to law] (ipairs
-            [["(if (or (= outcome :suspended) (= outcome :cancelled)) last (max last task))"
+            [["(< active state.cap)" "(<= active state.cap)" :cap-respected]
+             ["(max last task)" "task" :keeps-finished]
+             ["(if (or (= outcome :suspended) (= outcome :cancelled)) last (max last task))"
               "(if (= outcome :ok) (max last task) last)" :keeps-finished]
-             ["(and (< active state.cap) (<= next state.n)) :launch" "(<= next state.n) :launch" :cap-respected]
-             ["(some? state.unwind) :cancel" "false :cancel" :no-yield-unwound]])]
-          (let [r (search (source "system.fnl" from to) small)]
-            (assert.are.equal law r.name from)))))))
+             [": cap :next 1" ": cap :next 2" :launch-order]
+             ["{:phase :cancel :unwind input.unwind}" "{:phase :cancel}" :unwind-first]
+             ["{:phase :cancel :unwind input.unwind}" "{:phase :commit :unwind input.unwind}" :children-settled]
+             ["(some? state.unwind) :cancel" "false :cancel" :no-yield-unwound]
+             ["(= unwind :cancel) :cancelled" "(= unwind :error) :cancelled" :answer-is-its-own-ending]])]
+          (let [r (search (source "policy.fnl" from to) small)]
+            (assert.are.equal law r.name from)))))
+    (it "breaks a property when a run cannot finish"
+      (fn []
+        (let [text (string.gsub (. (source "verify.fnl") :text) "%(parameters [^\n]+"
+                                "(parameters {:n (range 1 2) :cap (range 1 2)})")]
+          (each [_ [from to property] (ipairs
+              [["(= state.completed state.n) :commit" "false :commit" :finished-run-never-yields]
+               ["(= state.phase :cancel) :commit" "(= state.phase :cancel) :resume" :cancelling-finishes]])]
+            (let [src (source "policy.fnl" from to)]
+              (assert.is_true (. (search src small) :complete?) from)
+              (assert.are.same [property]
+                (icollect [_ r (ipairs (check.run src {:filename "verify.fnl" : text}))]
+                  (when r.hit r.name))))))))))

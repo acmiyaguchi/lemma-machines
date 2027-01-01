@@ -23,6 +23,7 @@ VERIFY_FILES = hosts/fennel/src/lemma-machines/ir.fnl verification/quint/quint.f
                verification/exploration/progress.fnl \
                verification/exploration/search.fnl \
                verification/fixtures/runner.fnl \
+               verification/reference/checked.fnl \
                verification/reference/interpreter.fnl \
                verification/replay/differential.fnl \
                verification/spec/check.fnl \

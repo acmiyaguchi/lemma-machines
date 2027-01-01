@@ -40,14 +40,15 @@ def reader(filename):
     return read
 
 
-def elaborate(form, filename="<hy>"):
+def elaborate(form, filename="<hy>", checked=False):
     form = reader(filename)(form)
     require(head(form) == "defmachine" and len(form.items) > 2, "expected one defmachine declaration")
     name = language.sym_name(form.items[1], form.at, "machine name")
-    return normalize(language.machine(name, form.items[2:], form.at))
+    return normalize(language.machine(name, form.items[2:], form.at, checked))
 
 
-def parse(text, filename="<hy>"):
+def parse(text, filename="<hy>", checked=False):
+    """The machine to ship or, when checked, that machine with its checking block."""
     forms = list(hy.read_many(text, filename=filename))
     require(len(forms) == 1, f"{filename} needs one declaration")
-    return elaborate(forms[0], filename)
+    return elaborate(forms[0], filename, checked)

@@ -29,8 +29,8 @@ def bridge(*args):
     return subprocess.check_output([FENNEL, "conformance/bridge.fnl", *args], cwd=ROOT, text=True)
 
 
-def export(work, source):
-    return subprocess.run([FENNEL, ROOT / "scripts/machines/export.fnl", source],
+def export(work, source, *options):
+    return subprocess.run([FENNEL, ROOT / "scripts/machines/export.fnl", *options, source],
                           cwd=work, text=True, capture_output=True)
 
 
@@ -55,6 +55,43 @@ def pair(work, case, source, hy_machine):
         path = work / f"{case}-{origin}.ir"
         path.write_text(raw)
         yield origin, path, m
+
+
+def lemma_check(machine, checked, domain):
+    return subprocess.run([FENNEL, "verification/machines/native.fnl", machine, domain, "--checked", checked],
+                          cwd=ROOT, text=True, capture_output=True)
+
+
+def check_block(work, exports, command=None):
+    """Compare the checked machines of every host, then run each through the native checker.
+
+    exports maps an origin to its shipped and checked text.
+    """
+    native, others = exports.pop("Fennel"), exports
+    trees = {origin: [codec.write("ir", codec.strip_locations(codec.read("ir", text))) for text in pair]
+             for origin, pair in [("Fennel", native), *others.items()]}
+    codec.require(trees["Fennel"][0] != trees["Fennel"][1], "the block added nothing")
+    domain = ROOT / Path(cases.source("tickets", "fnl")).with_name("domain.fnl")
+    machines = []
+    for origin, pair in [("Fennel", native), *others.items()]:
+        codec.require(trees[origin] == trees["Fennel"], f"{origin} checking block differs from Fennel")
+        paths = [work / f"tickets-{origin}{suffix}.ir" for suffix in ("", "-checked")]
+        for path, text in zip(paths, pair):
+            path.write_text(text)
+        machines.append((origin, paths[1], codec.read("ir", pair[1])))
+        result = lemma_check(*paths, domain)
+        codec.require(result.returncode == 0 and "PASS tickets: 9 reachable states, 3 invariants" in result.stdout,
+                      f"{origin}: {result.stdout}{result.stderr}")
+        # A stale pair must not pass: the change would look like an assumption.
+        late = work / "late.ir"
+        changed = codec.read("ir", pair[0])
+        changed["actions"][0]["guard"]["op"] = "<="
+        late.write_text(codec.write("ir", changed))
+        result = lemma_check(late, paths[1], domain)
+        codec.require(result.returncode == 1 and "since action take differs" in result.stderr,
+                      f"{origin} accepted a stale pair: {result.stdout}{result.stderr}")
+        print(f"tickets {origin}: the native checker explores its block and rejects a stale pair")
+    check_trace(work, "tickets-checked", machines, observations.tickets_checked(), command)
 
 
 def check_trace(work, case, machines, expected, command=None):
@@ -90,6 +127,13 @@ def exhaust(work, case, path, m, others=()):
         compare(trace, run(m, trace), f"{case} {name}", f"make portable CASE={case}")
         print(f"{case} {name}: {len(queries)} reachable calls match compiled Fennel")
     return trace
+
+
+def block_exports(work, source):
+    runs = [export(work, source, *options) for options in ([], ["--checked"])]
+    for run in runs:
+        codec.require(run.returncode == 0, run.stderr)
+    return [run.stdout for run in runs]
 
 
 def isolated(work):
@@ -151,6 +195,10 @@ def main():
                 check_trace(work, case, machines, getattr(observations, case)())
                 if case in FINITE:
                     exhaust(work, case, *machines[1][1:])
+                if case == "tickets":
+                    check_block(work, {"Fennel": block_exports(work, ROOT / path),
+                                       "Hy": [codec.write("ir", parse(src.read_text(), str(src), checked))
+                                              for checked in (False, True)]})
         if not args.case:
             isolated(work)
         if not args.case or args.case == "queens":

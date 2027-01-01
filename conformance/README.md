@@ -52,12 +52,14 @@ Agreement between hosts alone cannot establish the intended semantics.
 | mailbox | [policy.fnl](../examples/mailbox/policy.fnl) | [policy.hy](../examples/mailbox/policy.hy) | [policy.ts](../examples/mailbox/policy.ts) | Seven chosen calls, since all of them would take too long |
 | dispatch | [machine.fnl](../verification/fixtures/dispatch/machine.fnl) | [machine.hy](../verification/fixtures/dispatch/machine.hy) | [machine.ts](../verification/fixtures/dispatch/machine.ts) | Conditional and repeated outputs, and 63 reachable calls |
 | queues | [machine.fnl](../verification/fixtures/queues/machine.fnl) | [machine.hy](../verification/fixtures/queues/machine.hy) | [machine.ts](../verification/fixtures/queues/machine.ts) | Removal, search and options in records, and 2,596 reachable calls |
+| tickets | [machine.fnl](../verification/fixtures/check-only/machine.fnl) | [machine.hy](../verification/fixtures/check-only/machine.hy) | [machine.ts](../verification/fixtures/check-only/machine.ts) | A checking block, compared as shipped and as checked, and run through `lemma-check` |
 | board | [queens.fnl](../examples/problems/queens.fnl) | [queens.hy](../hosts/python/lemma/queens.hy) | [queens.ts](../examples/problems/queens.ts) | Generated names and ranges |
 | turn | [machine.fnl](../examples/turn/machine.fnl) | [turn.hy](../examples/turn/machine.hy) | [turn.ts](../examples/turn/machine.ts) | Steering after a refusal, aborted calls, provider errors, cap and tool dispatch |
 
 Hy and TypeScript share one [elaborator](../hosts/python/lemma/elaborate.py), and Fennel has its own.
 [`surfaces.py`](surfaces.py) prints every Fennel machine in the repository, and 150 random ones, as Hy and compares the two results byte for byte.
-It also requires both to reject the same invalid machines for the same reason, and to disagree under each of six planted faults.
+Half of the random machines have a checking block, and both the shipped and the checked machine must match.
+It also requires both to reject the same invalid machines for the same reason, and to disagree under each of nine planted faults.
 
 The [elaboration cases](elaboration.py) give expected records directly, without calling either checker to construct them.
 For example, the two branches of `(if input.keep :yes :no)` infer a sorted enum even though the destination field accepts any string.

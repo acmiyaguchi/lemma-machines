@@ -429,9 +429,15 @@ function capture(filename) {
   }
 
   const statements = [];
-  let state, inputs, declaration, outputs = false;
+  // Whatever follows the machine belongs to its checking block, if it has one.
+  const isTyped = (stmt, name) => ts.isVariableStatement(stmt) && stmt.declarationList.declarations.some(d =>
+    d.type && ts.isTypeReferenceNode(d.type) && d.type.typeName.getText(file) === name);
+  const hasBlock = file.statements.some(s => isTyped(s, "Checking"));
+  const extra = [];
+  let state, inputs, declaration, checking, checkState, checkInputs, outputs = false;
+  const add = form => (hasBlock && declaration ? extra : statements).push(form);
   for (const stmt of file.statements)
-    if (ts.isTypeAliasDeclaration(stmt) && !["State", "Input", "Output"].includes(stmt.name.text)) {
+    if (ts.isTypeAliasDeclaration(stmt) && !["State", "Input", "Output", ...(hasBlock ? ["CheckState", "CheckInput"] : [])].includes(stmt.name.text)) {
       check(!stmt.modifiers && !stmt.typeParameters, stmt, "unsupported type declaration");
       aliases.set(stmt.name.text, stmt.type);
     }
@@ -444,13 +450,16 @@ function capture(filename) {
       else if (name === "Output" && !outputs) {
         outputs = true;
         statements.push(...tagged(stmt.type, "output"));
-      } else check(aliases.has(name), stmt, "duplicate " + name);
+      } else if (hasBlock && name === "CheckState" && !checkState)
+        checkState = [call("state", [fields(stmt.type)], stmt)];
+      else if (hasBlock && name === "CheckInput" && !checkInputs) checkInputs = tagged(stmt.type, "input");
+      else check(aliases.has(name), stmt, "duplicate " + name);
     } else if (ts.isFunctionDeclaration(stmt)) {
       check(stmt.name && !stmt.asteriskToken && !stmt.typeParameters && stmt.body, stmt, "expected helper");
       const params = typed(stmt);
       const name = declare(binding(stmt.name), stmt.name);
       check(!reserved.has(name) && !library.has(stmt.name.text), stmt.name, "reserved helper " + name);
-      statements.push(call("defn", [sym([name], stmt.name), params.items,
+      add(call("defn", [sym([name], stmt.name), params.items,
         inner(stmt.body, [...constants.filter(c => !params.names.includes(c)), ...params.names])], stmt));
       helpers.add(name);
     } else {
@@ -460,8 +469,18 @@ function capture(filename) {
       check(ts.isIdentifier(d.name) && d.initializer, stmt, "expected a named constant");
       if (!d.type) {
         const name = binding(d.name);
-        statements.push(call("const", [sym([name], d), expression(d.initializer, constants)], stmt));
+        add(call("const", [sym([name], d), expression(d.initializer, constants)], stmt));
         constants.push(name);
+        continue;
+      }
+      if (isTyped(stmt, "Checking")) {
+        check(declaration && !checking, stmt, "expected one checking block after the machine");
+        checking = d;
+        const names = ["State", "Input", ...(checkState || checkInputs ? ["CheckState"] : []),
+                       ...(checkInputs ? ["CheckInput"] : [])];
+        check(!checkInputs || checkState, stmt, "CheckInput needs CheckState");
+        check(d.type.typeArguments?.map(t => t.getText(file)).join() === names.join(),
+              stmt, `expected Checking<${names.join(", ")}>`);
         continue;
       }
       check(!declaration, stmt, "expected one machine constant");
@@ -483,8 +502,35 @@ function capture(filename) {
     ...array(init.requires).map(n => call("requires", [expression(n, scope)], n)),
     expressionRecord(init.fields, scope)], m.init));
   statements.push(...many(m.actions, constants, rule));
-  for (const [name, fn] of Object.entries(object(m.invariants)))
-    statements.push(call("invariant", [sym([declare(name, fn)], fn), inner(fn.body, callback(fn, ["state"]))], fn));
+  const invariant = (name, fn) =>
+    call("invariant", [sym([declare(name, fn)], fn), inner(fn.body, callback(fn, ["state"]))], fn);
+  for (const [name, fn] of Object.entries(object(m.invariants))) statements.push(invariant(name, fn));
+  // The block's own statements, in the order of the Checking type.
+  function promises(node) {
+    const c = object(node, [], ["init", "assume", "track", "actions", "invariants"]);
+    const about = (list, op, key, visit) => !list ? [] : many(list, constants, (n, scope) => {
+      const a = object(n, ["input", key]);
+      return call(op, [label(a.input, scope), visit(a[key].body, [...scope, ...callback(a[key])])], n);
+    });
+    const forms = [...(checkState ?? []), ...(checkInputs ?? [])];
+    if (c.init) {
+      // Its parameters are the machine's, so repeating them must change nothing.
+      check(ts.isArrowFunction(c.init) && !c.init.modifiers && !c.init.typeParameters, c.init, "expected initializer arrow");
+      const same = typed(c.init), bare = x => JSON.stringify(x, (k, v) => k === "at" ? undefined : v);
+      check(bare(same.items.items) === bare(params.items.items.slice(0, same.items.items.length)), c.init,
+            "expected the parameters of the machine");
+      const own = object(c.init.body, ["requires", "fields"]);
+      const names = [...constants.filter(x => !same.names.includes(x)), ...same.names];
+      forms.push(call("init", [...array(own.requires).map(n => call("requires", [expression(n, names)], n)),
+                               expressionRecord(own.fields, names)], c.init));
+    }
+    forms.push(...about(c.assume, "assume", "holds", inner), ...about(c.track, "track", "update", expressionRecord));
+    if (c.actions) forms.push(...many(c.actions, constants, rule));
+    for (const [name, fn] of Object.entries(c.invariants ? object(c.invariants) : {}))
+      forms.push(invariant(name, fn));
+    return forms;
+  }
+  if (checking) statements.push(call("checking", [...extra, ...promises(checking.initializer)], checking));
   const result = { name: string(m.name), at: at(m.name), statements };
   diagnostics(program.getSemanticDiagnostics());
   return result;

@@ -201,6 +201,34 @@ def dispatch():
     ])
 
 
+def tickets():
+    # Slots are cap, open. The shipped machine neither knows nor checks ids.
+    return dict(machine="tickets", events=[
+        dict(init=[1], post=[1, 0]),
+        dict(init=[3], post=[3, 0]),
+        dict(init=[0], failure="requirement"),
+        step([1, 0], "take", [9], ["take"], [1, 1]),
+        step([1, 1], "take", [2], [], failure="disabled"),
+        step([1, 1], "finish", [2], ["finish"], [1, 0]),
+    ])
+
+
+def tickets_checked():
+    # Slots are cap, closed, held1, held2, open.
+    return dict(machine="tickets", events=[
+        dict(init=[2], post=[2, False, False, False, 0]),
+        dict(init=[3], failure="requirement"),
+        step([2, False, False, False, 0], "take", [9], [], failure="disabled"),
+        step([2, False, False, False, 0], "take", [2], ["take"], [2, False, False, True, 1]),
+        step([2, False, False, True, 1], "take", [2], [], failure="disabled"),
+        step([2, False, False, True, 1], "finish", [1], [], failure="disabled"),
+        step([2, False, False, True, 1], "finish", [2], ["finish"], [2, False, False, False, 0]),
+        step([2, False, False, True, 1], "close", [], [], failure="disabled"),
+        step([2, False, False, False, 0], "close", [], ["close"], [2, True, False, False, 0]),
+        step([2, True, False, False, 0], "take", [1], [], failure="disabled"),
+    ])
+
+
 def queues():
     # last-note, last-seq, next, open-local, open-remote, recent, waiting [note?, seq]
     start = [[], 0, 1, True, False, q(), q()]

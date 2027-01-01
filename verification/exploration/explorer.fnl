@@ -1,5 +1,6 @@
 ;; Exhaustive breadth-first search of a finite machine. Validation optionally checks compiled
 ;; code at every query. Each discovered state retains one shortest incoming edge.
+(local checked (require :verification.reference.checked))
 (local interp (require :verification.reference.interpreter))
 (local runner (require :verification.fixtures.runner))
 (local diff (require :verification.replay.differential))
@@ -86,7 +87,7 @@
     result))
 
 (fn M.validate [src m domain ?backend ?observe ?limit]
-  (let [backend (or ?backend runner.backends.compiled)
+  (let [backend (checked.backend m (or ?backend runner.backends.compiled))
         prepared (backend.prepare src)]
     (M.search m domain ?limit nil
               {: backend :handle (assert prepared.machine prepared.diagnostic)
@@ -96,7 +97,7 @@
 ;; and a one-based input choice thereafter. Assert each observed snapshot.
 (fn M.replay [src m domain path]
   (let [h (interp.load m)
-        compiled runner.backends.compiled
+        compiled (checked.backend m runner.backends.compiled)
         handle (assert (. (compiled.prepare src) :machine))
         events []]
     ;; Induction roots are arbitrary invariant states, not initializations.

@@ -19,6 +19,8 @@ def main():
             sub.add_argument("--export", action="store_true")
         else:
             sub.add_argument("machine", type=Path)
+            if cmd == "export":
+                sub.add_argument("--checked", action="store_true", help="include the checking block")
             if cmd == "replay":
                 sub.add_argument("trace", type=Path)
     args = parser.parse_args()
@@ -33,7 +35,7 @@ def main():
         return
     text = args.machine.read_text()
     if args.cmd == "export":
-        sys.stdout.write(write("ir", parse(text, str(args.machine))))
+        sys.stdout.write(write("ir", parse(text, str(args.machine), args.checked)))
         return
     m = read("ir", text)
     if args.cmd == "emit":

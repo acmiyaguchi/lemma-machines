@@ -136,6 +136,20 @@ def controls(work, case, source, machine, expected):
         caught(work, machine, expected, silent, "lost output", "outputs", 2)
         early = edit(code, "queue.toSpliced(Number(i) - 1, 1)", "queue.toSpliced(0, 1)")
         caught(work, machine, expected, early, "wrong item removed", "post.waiting", 6)
+    elif case == "tickets":
+        for old, new, reason in [
+            ("guard: state => state.open < state.cap", "guard: state => !state.closed", "does not exist"),
+            ("state.open < state.cap", "state.open < n", "unknown name n"),
+            ("open: state.open + 1n", "closed: true", "no properties in common"),
+            ("held: put(state.held, input.id, true)", "open: 1n", "no properties in common"),
+            ("(cap: bigint) => ({ requires: [cap <= n]", "(top: bigint) => ({ requires: [top <= n]", "the parameters of the machine"),
+            ('{ name: "close", input: "close", guard', '{ name: "close", input: "take", guard', "not assignable"),
+            ("Checking<State, Input, CheckState, CheckInput>", "Checking<State, Input>", "expected Checking<"),
+            ('"closed-empty"', '"take"', "duplicate or empty declaration take"),
+        ]:
+            reject(work, source, old, new, reason)
+        late = edit(code, "a(env) < b(env)", "a(env) <= b(env)")
+        caught(work, machine, expected, late, "ticket past the cap", "enabled", 5)
     elif case == "dispatch":
         always = edit(code, "emit.filter(x => !x.when || x.when(env))", "emit")
         caught(work, machine, expected, always, "ignored condition", "outputs", 7)
@@ -191,6 +205,9 @@ def check(work, case):
     if case in conformance.FINITE:
         conformance.exhaust(work, case, path, machine,
                             [("JavaScript", lambda m, trace: ts_replay.replay(module, m, trace))])
+    if case == "tickets":
+        conformance.check_block(work, {"Fennel": conformance.block_exports(work, conformance.ROOT / conformance.SOURCES[case]),
+                                       "TypeScript": [capture(source), capture(source, True)]}, COMMAND)
     if case in ("counter", "turn"):
         trace = ts_coverage.relation(work, case, path, machine, module, COMMAND)
         if case == "turn":

@@ -1,17 +1,18 @@
 ;; Run the companion checks independently and optionally compare verdicts to TLC.
 (local f (require :fennel))
 (local parse (require :verification.spec.parse))
-(local interp (require :verification.reference.interpreter))
+(local checked (require :verification.reference.checked))
 (local graph (require :verification.spec.graph))
 (local safety (require :verification.spec.safety))
 (local temporal (require :verification.spec.temporal))
 (local M {})
 
 (fn M.run [src companion ?tlc]
-  (let [count (accumulate [n 0 _ x (f.parser src.text src.filename)]
-                (if (and (f.list? x) (= :defmachine (tostring (. x 1)))) (+ n 1) n))
+  (let [count (if src.machine 1
+                  (accumulate [n 0 _ x (f.parser src.text src.filename)]
+                    (if (and (f.list? x) (= :defmachine (tostring (. x 1)))) (+ n 1) n)))
         _ (assert (= 1 count) (.. src.filename ": expected exactly one defmachine"))
-        m (assert (interp.parse src.text src.filename))
+        m (checked.load src)
         jobs (parse.parse m companion.text companion.filename)
         results []]
     (each [_ job (ipairs jobs)]
