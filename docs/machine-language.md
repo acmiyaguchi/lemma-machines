@@ -853,7 +853,8 @@ lemma-check policy.ir domain.fnl --checked checked.ir
 ```
 
 Export both files again after a change.
-The command rejects a pair whose shipped decisions differ.
+The [pair check](../verification/reference/checked.fnl) compares assignments to shipped fields in both exports, including fields left unchanged.
+Additional actions must handle new inputs, write only to checking fields and emit no outputs.
 It tests Lua generated from that IR, not the Python or JavaScript a host runs.
 A companion for exported IR names array elements by their flat names, such as `held1`.
 

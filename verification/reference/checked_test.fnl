@@ -154,6 +154,26 @@
                       (assert.truthy (string.find why (.. "since " what " differs") 1 true) why))
                   ;; Dropping something leaves a machine the export still contains.
                   (assert.is_true ok why)))))))
+    (it "rejects extra writes, outputs and handlers in a mismatched checked export"
+      (fn []
+        ;; Each export is valid on its own. Only a checking field may be
+        ;; updated by tracking or by an event outside the shipped machine.
+        (fn exported [update event]
+          (let [text (.. "(defmachine m (state {:n int :seen bool}) (input :go) (input :tick) (output :notice {:n int})"
+                         " (init [] {:n 0 :seen false}) (action go :go true " update ") " event ")")]
+            (wire.read :ir (wire.write :ir (assert (interp.parse text "m.fnl"))))))
+        (let [shipped (assert (interp.parse "(defmachine m (state {:n int}) (input :go)
+                                              (output :notice {:n int}) (init [] {:n 0}) (action go :go true {}))" "m.fnl"))
+              tick "(action tick :tick true {:seen true})"]
+          (each [_ [update event what] (ipairs
+              [["{:n 1}" tick "go"]
+               ["{}" "(action tick :tick true {:n 1})" "tick"]
+               ["{}" "(action tick :tick true {} (emit :notice {:n 1}))" "tick"]
+               ["{}" "(action again :go false {:seen true})" "again"]])]
+            (let [other (exported update event)
+                  (ok why) (pcall checked.exported "m.ir" shipped other)]
+              (assert.is_false ok what)
+              (assert.truthy (string.find why (.. "action " what " differs") 1 true) why))))))
     (it "counts the calls that assumptions leave out"
       (fn []
         (fn count [?from ?to]

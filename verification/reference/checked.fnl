@@ -22,6 +22,8 @@
   "Where checked is not shipped with a checking block added, or nil. Two files
    can go out of step, and a changed guard would otherwise look like a promise."
   (let [defs (icollect [_ m (ipairs [shipped checked])] (collect [_ h (ipairs m.helpers)] h.name h))
+        fields (collect [_ f (ipairs shipped.state)] f.name true)
+        calls (collect [_ i (ipairs shipped.inputs)] i.kind true)
         matched {}]
     (var same? nil)
     (fn call? [a b]
@@ -42,6 +44,13 @@
       (accumulate [ok true _ x (ipairs xs)]
         (and ok (accumulate [found false _ y (ipairs ys)]
                   (or found (and (= (. x key) (. y key)) (same? x y)))))))
+    ;; Check expressions in shipped-to-checked order so helper names resolve
+    ;; in the right machine. Tracking may add writes only to its own fields.
+    (fn assignments? [xs ys]
+      (let [written (collect [_ x (ipairs xs)] x.field true)]
+        (and (within? xs ys :field)
+             (accumulate [ok true _ y (ipairs ys)]
+               (and ok (or (not (. fields y.field)) (. written y.field)))))))
     (fn conjuncts [g] (if (= g.op :and) g.args (and (= g.op :lit) (= g.value true)) [] [g]))
     (fn ends-with? [g h]
       (let [xs (conjuncts g) ys (conjuncts h) n (- (length xs) (length ys))]
@@ -51,16 +60,20 @@
         (not (within? shipped.inputs checked.inputs :kind)) "its inputs"
         (not (same? (or shipped.outputs []) (or checked.outputs []))) "its outputs"
         (not (same? shipped.params checked.params)) "its parameters"
-        (not (and (within? shipped.init.fields checked.init.fields :field)
+        (not (and (assignments? shipped.init.fields checked.init.fields)
                   (faccumulate [ok true i 1 (length shipped.init.requires)]
                     (and ok (same? (. shipped.init.requires i) (. checked.init.requires i))))))
         "its init"
-        (accumulate [bad nil i a (ipairs shipped.actions) &until bad]
-          (let [b (. checked.actions i)]
-            (when (not (and b (= a.name b.name) (= a.input b.input) (ends-with? b.guard a.guard)
-                            (within? a.update b.update :field)
-                            (same? (or a.emit []) (or b.emit []))))
-              (.. "action " a.name)))))))
+        (faccumulate [bad nil i 1 (math.max (length shipped.actions) (length checked.actions)) &until bad]
+          (let [a (. shipped.actions i) b (. checked.actions i)]
+            (if a
+                (when (not (and b (= a.name b.name) (= a.input b.input) (ends-with? b.guard a.guard)
+                                (assignments? a.update b.update)
+                                (same? (or a.emit []) (or b.emit []))))
+                  (.. "action " a.name))
+                ;; Extra events bypass the compiled machine entirely.
+                (when (or (. calls b.input) (not (assignments? [] b.update)) (next (or b.emit [])))
+                  (.. "action " b.name))))))))
 
 (fn M.exported [filename shipped ?checked]
   "A source for machines read from portable IR. ?checked is the export that

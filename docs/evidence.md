@@ -47,6 +47,8 @@ The [batch example](../examples/batch/README.md) shows when a machine can replac
 The [mailbox example](../examples/mailbox/README.md) has queues with no limit in production and a small one in each check.
 The [Fennel verification grammar](verification-grammar.md) supports finite temporal checks under explicit scheduling and fairness assumptions.
 A [checking block](machine-language.md#checking-blocks) covers only calls that keep its assumptions, and a decision that breaks no stated law passes.
+When checking two portable exports, a stronger guard can look like an assumption even if the files came from different revisions.
+Regenerate both together.
 Transition properties cover accepted steps, so a separate contract is needed to require acceptance.
 Nested temporal formulas can require exponentially many states.
 Finite safety refinement leaves progress under the caller’s scheduler open.
