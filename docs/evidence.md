@@ -13,6 +13,7 @@ The Python and TypeScript checks also require [uv](../hosts/python/README.md).
 | Do all the offline checks, Quint checks and external verifier tests pass? | `nix develop -c make check-machines` |
 | What does TLC find from initialization and from invariant states? | `nix develop -c make tlc` |
 | Do the counter's native decisions agree with Quint and TLC? | `nix develop -c make correspondence` |
+| Does the batch checking block agree with Quint and TLC in a small domain? | `nix develop -c make batch-correspondence` |
 | Do the Hy counter models and pinned Queens comparison pass? | `nix develop -c make portable-models` |
 | Do the TypeScript checks, isolated consumer and model comparisons pass? | `nix develop .#typescript -c make typescript` |
 | Do the [counter properties](../examples/counter/verify.fnl) hold natively and agree with TLC? | `nix develop -c make verify-tlc` |
