@@ -8,7 +8,7 @@ PREFIX ?= /usr/local
 LUA_VERSION ?= 5.4
 LUA_SHARE = $(DESTDIR)$(PREFIX)/share/lua/$(LUA_VERSION)
 LM_DIR = $(LUA_SHARE)/lemma-machines
-INSTALL_FNL = macros ir fennel
+INSTALL_FNL = macros ir fennel standalone
 VERIFY_ROOT = $(DESTDIR)$(PREFIX)/libexec/lemma-machines
 VERIFY_FILES = hosts/fennel/src/lemma-machines/ir.fnl verification/quint/quint.fnl \
                verification/lib/proc.fnl verification/machines/gen.fnl \

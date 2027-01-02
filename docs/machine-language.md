@@ -873,6 +873,38 @@ Its file is a trusted Fennel table.
 The [batch example](../examples/batch/README.md) uses a checking block and a companion, [`refine.fnl`](../verification/fixtures/batch-system/refine.fnl) shows a refinement, and the [mailbox](../examples/mailbox/README.md) checks a policy without limits.
 A pass covers the given domain only.
 
+### Generating standalone Fennel
+
+The installed `lemma-machines.standalone` module exposes `generate(form, helpers)`.
+`form` is the parsed `defmachine` form, and `helpers` is an optional sequence of source-declared helper names as strings.
+The result is a Fennel module that returns `initial`, `step` and the selected helpers, without any runtime dependency on lemma-machines.
+It preserves their dependencies and the regular `step` return values, including outputs when declared.
+Only runtime dependencies of those exports are generated.
+Checking-only state and helpers are omitted, and a missing or checking-only helper raises an error.
+The compiler package and Fennel are needed when generating, and Fennel is needed to compile the resulting source to Lua.
+Treat machine sources as trusted input.
+
+The following Fennel generator uses the installed compiler on `fennel.path`.
+
+```fennel
+(local fennel (require :fennel))
+(local standalone (require :lemma-machines.standalone))
+(local source (with-open [f (assert (io.open "machine.fnl" :rb))] (f:read :*a)))
+(var machine nil)
+(each [ok form (fennel.parser source "machine.fnl")]
+  (assert ok "invalid Fennel")
+  (when (and (fennel.list? form) (= (tostring (. form 1)) "defmachine"))
+    (assert (not machine) "more than one machine")
+    (set machine form)))
+(assert machine "no machine")
+(local output (standalone.generate machine ["settle"]))
+(with-open [f (assert (io.open "generated.fnl" :wb))] (f:write output))
+```
+
+Generation is repeatable for the same source and helper list with the same compiler version.
+Consumers own any formatting, file headers, reload policy and build dependencies.
+The generated code is unchecked, just like `defmachine`, and must not be used as a replacement for `defmachine-checked` input validation.
+
 ## Fixtures
 
 The fixture corpus in [`verification/fixtures/`](../verification/fixtures/) encodes this page as handwritten cases.

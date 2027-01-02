@@ -39,6 +39,8 @@ Use `nix develop -c make examples-tlc` for the first four reference comparisons 
 
 ## Limits of the evidence
 
+Standalone Fennel generation uses the same emitter as the macro; its consumer tests check selected helper exports and runtime independence, but do not prove the emitter correct.
+
 Use trusted machine sources and domain files.
 Integer overflow is an evaluation failure, which the [checked macro](machine-language.md#checked-execution) and portable adapters report.
 The default Lua step skips that check and trusts its caller.
