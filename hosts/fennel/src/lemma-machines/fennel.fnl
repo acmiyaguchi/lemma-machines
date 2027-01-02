@@ -29,6 +29,42 @@
 ;; many values, generated code keeps them in a table instead.
 (local MANY 40)
 
+(fn standalone-forms [bindings exports helpers b initial]
+  "Select reachable runtime definitions and emit top-level module forms."
+  (let [{: sym : list} b
+        definitions {} needed {} order [] forms []
+        selected {:initial initial :step exports.step}]
+    (each [_ name (ipairs (or b.exports []))]
+      (tset selected name (. helpers name)))
+    (for [i 1 (length bindings) 2]
+      (let [name (. bindings i)]
+        (tset definitions (tostring name) (. bindings (+ i 1)))
+        (table.insert order name)))
+    (var visit nil)
+    (set visit (fn [x]
+      (if (b.sym? x)
+          (let [name (tostring x) value (. definitions name)]
+            (when (and value (not (. needed name)))
+              (tset needed name true)
+              (visit value)))
+          (= :table (type x))
+          (each [k v (pairs x)] (visit k) (visit v)))))
+    (visit selected)
+    (each [_ name (ipairs order)]
+      (when (. needed (tostring name))
+        (let [value (. definitions (tostring name))]
+          (table.insert forms
+            (if (and (b.list? value) (= :fn (tostring (. value 1))))
+                (list (sym :fn) name (table.unpack value 2))
+                (list (sym :local) name value))))))
+    ;; Give the wrapper a fresh name; it preserves output arity.
+    (let [step-name (b.name :public-step)
+          step-form selected.step]
+      (table.insert forms (list (sym :fn) step-name (table.unpack step-form 2)))
+      (tset selected :step step-name))
+    (table.insert forms selected)
+    forms))
+
 (fn M.module [m b]
   (let [{: sym : list : sequence} b
         state (b.name :state)
@@ -306,8 +342,7 @@
             (table.insert bindings
                           (list (sym :fn) (sequence state input)
                                 (list (table.unpack probe)))))
-          (list (sym :let) (sequence (table.unpack bindings))
-                {:name m.name
+          (let [exports {:name m.name
                  :initial initial
                  :step-with-action step
                  :step (list (sym :fn) (sequence state input)
@@ -322,6 +357,13 @@
                                  (list (sym :pick-values) 1 (list step state input))))
                  :enabled enabled
                  :actions (sequence (table.unpack (icollect [_ a (ipairs m.actions)]
-                                                    a.name)))}))))))
+                                                    a.name)))}]
+            (each [_ name (ipairs (or b.exports []))]
+              (when (not (ir.declared-helper? m name))
+                (error (.. m.name ": no shipped helper " (tostring name)) 0))
+              (tset exports name (. helpers name)))
+            (if (not b.standalone)
+                (list (sym :let) (sequence (table.unpack bindings)) exports)
+                (standalone-forms bindings exports helpers b initial))))))))
 
 M

@@ -1790,6 +1790,10 @@
       (error "repeated let values make this machine too large to print; move one into a defn" 0))
     x))
 
+(fn M.declared-helper? [m name]
+  "Whether name is a source-declared helper of this elaborated machine."
+  (not= nil (. (or (. surface m :helpers) {}) name)))
+
 (fn M.checked [m]
   "The machine to check for m: m with its checking block, or m itself."
   (or (. checks m) m))

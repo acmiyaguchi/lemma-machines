@@ -37,7 +37,7 @@ unset FENNEL_PATH FENNEL_MACRO_PATH LUA_INIT LUA_INIT_5_4 LUA_PATH_5_4 LUA_CPATH
 
 make -s -C "$repo" install PREFIX="$prefix" >/dev/null
 lib="$prefix/share/lua/5.4"
-for f in macros ir fennel; do
+for f in macros ir fennel standalone; do
   [ -f "$lib/lemma-machines/$f.fnl" ] || fail "missing installed $f.fnl"
 done
 [ ! -e "$lib/lemma-machines/quint.fnl" ] || fail "quint.fnl is not a compile-time dependency"
