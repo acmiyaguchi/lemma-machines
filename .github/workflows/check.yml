@@ -49,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [models, tlc, check-spec-tlc, check-package-models, correspondence, verify-tlc, proofs,
+        target: [models, tlc, check-spec-tlc, check-package-models, correspondence, batch-correspondence, verify-tlc, proofs,
                  examples-tlc, portable-models]
         shell: [default]
         include:

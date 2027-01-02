@@ -47,3 +47,30 @@ Write a law for each decision that matters, and plant a fault to see that it wor
 The exhaustive check does not need them to be inductive.
 
 You no longer write Quint or TLA+ for the first six rows, but both remain useful as independent checkers of the generated models.
+
+## Bounded correspondence with Quint and TLC
+
+Run `nix develop -c make batch-correspondence` for the reproducible comparison.
+It takes tens of seconds on a development machine and requires Quint and TLC.
+The commands use temporary generated models.
+The [domain](correspondence-domain.fnl) fixes `n = 2`, uses `cap = 1` or `cap = 2` and resume indices 1 and 2, and retains the checking block's three task slots.
+It explores the complete finite reachable graph.
+The graph has two initial states, 494 states, 9,880 input queries, 9,231 disabled queries, and 649 allowed labeled edges.
+
+The native reference interpreter explores the checked IR and compares every query with the compiled policy plus the checking-block adapter.
+Quint independently evaluates its generated acceptance, action, and successor definitions on every native state and input, including disabled inputs.
+TLC explores the generated TLA+ graph and compares roots and labeled edges in both directions, preserving each input choice before projecting state.
+TLC omits disabled edges, while Quint checks them explicitly.
+The generated successor for a disabled input is a fallback and does not constitute a transition.
+Array slots and options are flattened into IR fields and mapped to backend literals, and the comparison checks the parameter and input domains as well as all state fields.
+
+The [handwritten witnesses](correspondence_test.fnl) exercise the withheld out-of-order resume and premature round, successful round completion and settlement, and cancellation followed by settlement of the completed prefix.
+The negative control changes the source's resume-order assumption so that index 2 is admitted while both children are running and index 1 has yet to resume.
+The generated Quint assertion detects that disagreement.
+The full example's native law checks and planted policy faults cover a larger domain, while the [counter correspondence](../../verification/correspondence/check.fnl) also checks TLC edge mutations.
+
+The interpreter, compiled-policy adapter, Quint and TLA+ exports all share the frontend and checked IR, so agreement cannot establish that the source was elaborated as intended.
+The witnesses provide independent expectations for selected behavior.
+The comparison covers this finite domain and leaves runtime scheduling and the application's task implementation outside its scope.
+These finite checks establish safety and transition-relation correspondence.
+Claims of eventual completion require the fairness assumptions described in [verify.fnl](verify.fnl).

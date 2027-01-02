@@ -3,6 +3,28 @@
 (local quint (require :verification.quint.quint))
 (local runner (require :verification.fixtures.runner))
 (local M {})
+(local checked (require :verification.reference.checked))
+(local interp (require :verification.reference.interpreter))
+(local edit (. (require :verification.lib.mutants) :replace-once))
+
+;; Mutate the source assumption, elaborate it independently, and ask Quint
+;; whether the handwritten excluded call remains disabled in the same state.
+(fn assumption-control [ctx bounds control]
+  (let [mutant (assert (checked.parse (edit ctx.text control.from control.to) ctx.filename))
+        native (interp.load ctx.m)
+        changed (interp.load mutant)
+        state (accumulate [s (interp.initial native (. ctx.d.params (or control.params-index 1))) _ call (ipairs control.prefix)]
+                (interp.step native s call))
+        input control.input
+        model (assert (string.match (quint.model mutant bounds) "^(.*)}%s*$"))]
+    (assert (= 0 (length (interp.enabled native state input))))
+    (assert (> (length (interp.enabled changed state input)) 0))
+    (ctx.write "control.qnt"
+      (.. model "  run excludedResumeTest = assert(not(accepts("
+          (quint.state-literal mutant state) ", " (quint.input-literal mutant input) ")))\n}\n"))
+    (let [log (ctx.run "sh -c 'if quint test control.qnt --backend=typescript; then exit 1; fi'")]
+      (assert (and (log:find "excludedResumeTest") (log:find "1 failed") (log:find "QNT508") (log:find "Assertion failed")) log)
+      (print "Quint assumption control detected excluded resume" (runner.view input)))))
 
 (fn domains [m d]
   (let [parts []
@@ -64,6 +86,8 @@
     (ctx.write "model.qnt" (.. (table.concat lines "\n") "\n}\n"))
     (let [log (ctx.run "quint test model.qnt --backend=typescript")]
       (assert (= tests (tonumber (log:match "(%d+) passing"))) log)
-      (print "Quint pure relation:" tests "tests passed," (length roots) "initializations," queries "queries"))))
+      (print "Quint pure relation:" tests "tests passed," (length roots) "initializations," queries "queries"))
+    (when ctx.expectations.assumption-control
+      (assumption-control ctx bounds ctx.expectations.assumption-control))))
 
 M

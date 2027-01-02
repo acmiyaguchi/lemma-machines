@@ -132,7 +132,11 @@ turn-correspondence:
 typescript-consumer:
 	sh hosts/typescript/consumer.sh
 
-.PHONY: correspondence
+.PHONY: correspondence batch-correspondence
+batch-correspondence:
+	set -e; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	  fennel verification/correspondence/check.fnl "$$work" examples/batch
+
 correspondence:
 	set -e; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
 	  fennel verification/correspondence/check.fnl "$$work" examples/counter
