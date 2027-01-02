@@ -197,3 +197,19 @@ Hy and TypeScript accept the block too, and all three hosts must export the same
 A planted fault found a gap in checking exported files.
 A changed guard in the shipped file looked like one more assumption, so an out-of-date pair passed.
 `lemma-check` now requires that one export contains the other.
+
+## 2027-01-01 — What did an application need?
+
+For [#65](https://github.com/acmiyaguchi/lemma-machines/issues/65), fen shipped its [turn and batch policies](https://github.com/acmiyaguchi/fen/pull/783) from declarations and [checked the scheduler's assumptions on agent traces](https://github.com/acmiyaguchi/fen/pull/788).
+The declarations generate ordinary Fennel modules ahead of time.
+The application needs neither the macro loader nor the checker at runtime.
+
+The [turn properties](https://github.com/acmiyaguchi/fen/blob/f73c7fe2/spec/core/turn/properties.fnl) specify how steering resets refusals independently of the implementation.
+The [batch declaration](https://github.com/acmiyaguchi/fen/blob/f73c7fe2/spec/core/batch/machine.fnl) keeps counters in production and tracks individual tasks only while checking.
+The [execution monitor](https://github.com/acmiyaguchi/fen/blob/f73c7fe2/spec/core/batch/agent_conform_test.fnl) observes resume order and round boundaries that the policy assumes.
+These observations test the runtime on concrete executions and leave universal refinement open.
+
+Neither policy needed nested records or a machine composition operator.
+The agent owns transcript mutation and the scheduler owns coroutine effects.
+Keep those boundaries in the application until a policy needs to reason about their joint state.
+The missing library operation was [standalone generation with selected helpers](https://github.com/acmiyaguchi/lemma-machines/pull/72), so consumers can expose a helper without walking the macro expansion themselves.

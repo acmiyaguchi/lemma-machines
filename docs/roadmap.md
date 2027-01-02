@@ -23,7 +23,8 @@ For any further host experiment, use the boundary probe and the shared cases bef
 The [M11 milestone](https://github.com/acmiyaguchi/lemma-machines/milestone/13) turns the library into something another repository can depend on.
 The language now covers the bounded policies tried so far, except those that need composition.
 The [CI workflow](../.github/workflows/check.yml) runs every check.
-What remains is one real policy in an application and a tagged version.
+[fen](research-journal.md#2027-01-01--what-did-an-application-need) ships two policies and checks their runtime assumptions.
+The [v0.1.0 release](https://github.com/acmiyaguchi/lemma-machines/releases/tag/v0.1.0) predates checking blocks and standalone module generation.
 The [batch example](../examples/batch/README.md) shows how to replace a Quint model of a policy, and what still needs Quint.
 
 ## Scheduled protocols
